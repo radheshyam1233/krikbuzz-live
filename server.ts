@@ -16,7 +16,23 @@ import {
   type Ball,
 } from "./game.ts";
 import { answer, generate, enabled } from "./ai.ts";
-const db = new DatabaseSync(process.env.DB_PATH || "match.sqlite");
+const uri = process.env.MONGODB_URI;
+if (process.env.RENDER && !uri) {
+  const setup = express();
+  setup.get("/api/health", (_, res) => res.json({ status: "setup" }));
+  setup.use((_, res) =>
+    res
+      .status(503)
+      .send(
+        "Krikbuzz Live is connecting to its database. Please check back shortly.",
+      ),
+  );
+  setup.listen(Number(process.env.PORT || 3000), "0.0.0.0");
+  await new Promise(() => {});
+}
+const db = new DatabaseSync(
+  uri ? ":memory:" : process.env.DB_PATH || "match.sqlite",
+);
 db.exec(`pragma journal_mode=WAL;
 create table if not exists users(id integer primary key,email text unique,name text,hash text,role text);
 create table if not exists sessions(token text primary key,uid integer,expires integer);
@@ -24,6 +40,18 @@ create table if not exists summaries(innings integer primary key,data text);
 create table if not exists balls(seq integer primary key,data text);
 create table if not exists picks(uid integer,innings integer,over integer,bucket text,points integer,primary key(uid,innings,over));
 create table if not exists chat(id integer primary key,uid integer,text text,at integer);`);
+db.exec(
+  "create table if not exists vapid(id integer primary key,public text,private text);create table if not exists alerts(endpoint text primary key,uid integer,subscription text)",
+);
+const atlas = uri
+  ? await (await import("./atlas.ts")).openAtlas(db, uri).catch(() => {
+      console.error(
+        "Unable to connect to Atlas. Check database credentials and network access.",
+      );
+      process.exit(1);
+    })
+  : null;
+const persist = () => atlas?.save() ?? Promise.resolve();
 const sql = (q: string) => db.prepare(q);
 const digest = (t: string) => createHash("sha256").update(t).digest("hex");
 const derive = async (p: string, s: string) =>
@@ -90,6 +118,7 @@ app.post(["/api/auth/signup", "/api/auth/login"], async (req, res) => {
     row.id,
     Date.now() + 7 * 86400000,
   );
+  await persist();
   res.json({
     token,
     user: { id: row.id, name: row.name, email, role: row.role },
@@ -105,6 +134,7 @@ if (publisher) {
   publisher.on("error", () => console.warn("Redis publisher unavailable"));
   void publisher.connect().catch(() => console.warn("Redis connection failed"));
 }
+const replays = new Map<WebSocket, string[]>();
 function broadcast(data: unknown) {
   const msg = JSON.stringify(data);
   if (publisher?.isReady)
@@ -113,6 +143,10 @@ function broadcast(data: unknown) {
       .catch(() => console.warn("Publish failed"));
   for (const c of hub.clients)
     if (c.readyState === WebSocket.OPEN) {
+      if (replays.has(c)) {
+        replays.get(c)!.push(msg);
+        continue;
+      }
       if (c.bufferedAmount > 8e6) c.terminate();
       else c.send(msg);
     }
@@ -135,13 +169,19 @@ async function comment(b: Ball) {
   if (!line || line.length > 160) return;
   b.commentary = line.replace(/\s+/g, " ");
   sql("update balls set data=? where seq=?").run(JSON.stringify(b), seq);
+  await persist();
   broadcast({ type: "commentary", seq, commentary: b.commentary });
 }
 
 async function summarize(final: Ball) {
-  const all = after(Math.max(0, final.seq - 200)).filter(
-    (b) => b.innings === final.innings,
-  );
+  const history: Ball[] = atlas ? [] : after(Math.max(0, final.seq - 200));
+  if (atlas)
+    for await (const b of atlas.history(
+      Math.max(0, final.seq - 200),
+      final.seq,
+    ))
+      history.push(b);
+  const all = history.filter((b) => b.innings === final.innings);
   const candidates = all.map(({ seq, batter, result, over, ball }) => ({
     seq,
     batter,
@@ -197,6 +237,7 @@ async function summarize(final: Ball) {
     final.innings,
     JSON.stringify(summary),
   );
+  await persist();
   broadcast(summary);
 }
 // Optional per-process cap for automatic requests during local development.
@@ -207,7 +248,13 @@ function takeBackgroundRequest() {
   return true;
 }
 let nextAt = Date.now() + DELIVERY_MS;
+let inFlight: Promise<Ball> | undefined;
 function tick() {
+  return (inFlight ??= advance().finally(() => {
+    inFlight = undefined;
+  }));
+}
+async function advance() {
   const startedNs =
     process.env.LOCAL_TIMING_TEST === "1"
       ? process.hrtime.bigint().toString()
@@ -247,6 +294,7 @@ function tick() {
     db.exec("rollback");
     throw e;
   }
+  await persist();
   last = b;
   broadcast({ ...b, nextAt, startedNs });
   if (b.closed || b.score.ended)
@@ -256,19 +304,37 @@ function tick() {
   if (b.score.ended) void summarize(b);
   return b;
 }
-if (!last) tick();
+if (!last) await tick();
 const cursor = (s: unknown) =>
   s === undefined || s === null
     ? 0
     : typeof s === "string" && /^\d+$/.test(s) && Number.isSafeInteger(+s)
       ? +s
       : -1;
-hub.on("connection", (c, req) => {
+hub.on("connection", async (c, req) => {
   const params = new URL(req.url!, "http://localhost").searchParams,
     since = cursor(params.get("since"));
   if (params.get("matchId") !== "demo" || since < 0 || since > last!.seq)
     return c.close(1008, "Invalid match or sequence");
-  for (const b of after(since)) c.send(JSON.stringify(b));
+  if (!atlas) {
+    for (const b of after(since)) c.send(JSON.stringify(b));
+    return;
+  }
+  const queue: string[] = [];
+  replays.set(c, queue);
+  try {
+    for await (const b of atlas.history(since, last!.seq)) {
+      if (c.readyState !== WebSocket.OPEN) return;
+      while (c.bufferedAmount > 1e6 && c.readyState === WebSocket.OPEN)
+        await new Promise((r) => setTimeout(r, 25));
+      c.send(JSON.stringify(b));
+    }
+    for (const msg of queue) c.send(msg);
+  } catch {
+    c.close(1013, "Replay unavailable");
+  } finally {
+    replays.delete(c);
+  }
 });
 app.get("/api/matches", (_, r) =>
   r.json([
@@ -283,10 +349,28 @@ app.get("/api/matches", (_, r) =>
     },
   ]),
 );
-app.get(root + "/balls", (req, res) => {
+app.get(root + "/balls", async (req, res) => {
   const n = cursor(req.query.since);
   if (n < 0) return res.status(400).json({ error: "Invalid sequence" });
-  res.json({ balls: after(n) });
+  if (!atlas) return res.json({ balls: after(n) });
+  res.type("json");
+  res.write('{"balls":[');
+  let first = true;
+  for await (const b of atlas.history(n, last!.seq)) {
+    if (res.destroyed) return;
+    if (!res.write((first ? "" : ",") + JSON.stringify(b)))
+      await new Promise<void>((resolve) => {
+        const ready = () => {
+          res.off("drain", ready);
+          res.off("close", ready);
+          resolve();
+        };
+        res.once("drain", ready);
+        res.once("close", ready);
+      });
+    first = false;
+  }
+  res.end("]}");
 });
 app.get(root + "/summary", (_, r) =>
   r.json(
@@ -319,10 +403,11 @@ app.use(root, (req, res, go) => {
   res.locals.u = u;
   go();
 });
-const notify = installPush(app, db);
-app.post(root + "/simulate", (_, res) =>
+const notify = installPush(app, db, undefined, persist);
+await persist();
+app.post(root + "/simulate", async (_, res) =>
   res.locals.u.role === "admin"
-    ? res.json(tick())
+    ? res.json(await tick())
     : res.status(403).json({ error: "Admin only" }),
 );
 app.get(root + "/predictions", (_, res) =>
@@ -332,7 +417,8 @@ app.get(root + "/predictions", (_, res) =>
     ).all(last!.innings + (last!.score.ended ? 1 : 0), res.locals.u.id),
   ),
 );
-app.post(root + "/predictions", (req, res) => {
+app.post(root + "/predictions", async (req, res) => {
+  if (inFlight) await inFlight;
   const { innings, over, bucket } = req.body || {},
     target = next(last!.score);
   if (!buckets.includes(bucket))
@@ -347,6 +433,7 @@ app.post(root + "/predictions", (req, res) => {
   );
   if (!saved.changes)
     return res.status(409).json({ error: "Already predicted." });
+  await persist();
   res.json({ innings, over, bucket });
 });
 const limits = new Map<number, number[]>();
@@ -385,6 +472,7 @@ app.post(root + "/chat", async (req, res) => {
     text,
     at,
   };
+  await persist();
   broadcast(msg);
   res.json(msg);
 });
@@ -454,6 +542,6 @@ function schedule() {
 schedule();
 server.listen(
   Number(process.env.PORT || 3000),
-  process.env.HOST || "127.0.0.1",
+  process.env.HOST || (process.env.RENDER ? "0.0.0.0" : "127.0.0.1"),
   () => console.log("Match ready"),
 );

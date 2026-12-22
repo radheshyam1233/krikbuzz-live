@@ -30,6 +30,7 @@ test(
         ...process.env,
         HOST: "127.0.0.1",
         DB_PATH: ":memory:",
+        MONGODB_URI: "",
         PORT: "43128",
         LOCAL_TIMING_TEST: "1",
         REDIS_URL: "",

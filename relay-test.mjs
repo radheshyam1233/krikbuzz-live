@@ -10,6 +10,7 @@ const env = {
   RELAY_PORT: "43139",
   ORIGIN_URL: "http://127.0.0.1:43138",
   DB_PATH: ":memory:",
+  MONGODB_URI: "",
   GEMINI_API_KEY: "",
   ADMIN_EMAIL: "",
   ADMIN_PASSWORD: "",

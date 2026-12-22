@@ -29,6 +29,7 @@ export function installPush(
   app: Express,
   db: DatabaseSync,
   send = webpush.sendNotification,
+  persist = async () => {},
 ) {
   db.exec(
     "create table if not exists vapid(id integer primary key,public text,private text); create table if not exists alerts(endpoint text primary key,uid integer,subscription text)",
@@ -48,7 +49,7 @@ export function installPush(
   };
   const path = "/api/matches/demo/alerts";
   app.get(path, (_, res) => res.json({ publicKey: pair.public }));
-  app.post(path, (req, res) => {
+  app.post(path, async (req, res) => {
     const sub = req.body?.subscription;
     if (!allowed(sub))
       return res
@@ -75,6 +76,7 @@ export function installPush(
         JSON.stringify({ endpoint: sub.endpoint, keys: sub.keys }),
       );
     }
+    await persist();
     res.json({ ok: true });
   });
   return async function notify(b: Ball) {
@@ -107,4 +109,3 @@ export function installPush(
     }
   };
 }
-

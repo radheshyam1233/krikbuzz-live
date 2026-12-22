@@ -10,6 +10,7 @@ const server = spawn(process.execPath, ["server.ts"], {
   env: {
     ...process.env,
     DB_PATH: ":memory:",
+    MONGODB_URI: "",
     ADMIN_EMAIL: email,
     ADMIN_PASSWORD: password,
     GEMINI_API_KEY: "",

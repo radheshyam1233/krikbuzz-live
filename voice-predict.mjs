@@ -17,6 +17,7 @@ const proc = spawn(process.execPath, ["server.ts"], {
     PORT: "43160",
     HOST: "127.0.0.1",
     DB_PATH: ":memory:",
+    MONGODB_URI: "",
     BACKGROUND_AI_LIMIT: "0",
     ADMIN_EMAIL: email,
     ADMIN_PASSWORD: password,

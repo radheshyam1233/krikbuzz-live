@@ -9,6 +9,7 @@ const proc = spawn(process.execPath, ["server.ts"], {
     HOST: "127.0.0.1",
     PORT: "43150",
     DB_PATH: ":memory:",
+    MONGODB_URI: "",
     GEMINI_API_KEY: "",
     REDIS_URL: "",
     ADMIN_EMAIL: "",
