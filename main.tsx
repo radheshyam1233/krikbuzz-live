@@ -1,3 +1,19 @@
+import "@fontsource-variable/manrope/index.css";
+import {
+  Activity,
+  Table2,
+  Target,
+  MessagesSquare,
+  Sparkles,
+  Trophy,
+  Bell,
+  UserRound,
+  Pause,
+  Play,
+  Radio,
+  Mic,
+  ChartNoAxesColumn,
+} from "lucide-react";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { DELIVERY_MS, next, buckets, teams, type Ball } from "./game.ts";
@@ -17,65 +33,7 @@ async function api(path: string, data?: object) {
   if (!res.ok) throw Error(out.error || "Request failed");
   return out;
 }
-function Stadium() {
-  return (
-    <svg className="stadium" viewBox="0 0 470 220" aria-hidden="true">
-      <defs>
-        <radialGradient id="glow">
-          <stop stopColor="#dcffd4" stopOpacity=".45" />
-          <stop offset="1" stopColor="#91ffe0" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      {[100, 375].map((x, i) => (
-        <g
-          key={x}
-          transform={
-            "translate(" +
-            x +
-            " " +
-            (i ? 45 : 75) +
-            ") rotate(" +
-            (i ? -14 : 12) +
-            ")"
-          }
-        >
-          <circle r="80" fill="url(#glow)" />
-          <path
-            d="M-5 125L0 0L6 125"
-            stroke="#7cb8a1"
-            fill="none"
-            strokeWidth="3"
-          />
-          {Array.from({ length: 32 }, (_, j) => (
-            <rect
-              key={j}
-              x={(j % 8) * 7 - 27}
-              y={Math.floor(j / 8) * 7 - 13}
-              width="5"
-              height="5"
-              fill="#e7ffce"
-            />
-          ))}
-        </g>
-      ))}
-      <path fill="#163f39" d="M0 102Q230 200 470 75V220H0Z" />
-      {Array.from({ length: 8 }, (_, j) => (
-        <path
-          key={j}
-          transform={"translate(0 " + j * 7 + ")"}
-          d="M0 106Q230 204 470 79"
-          stroke={j % 3 ? "#80b3a5" : "#d2eaa0"}
-          strokeDasharray="1 6 3 5 2 2"
-          fill="none"
-          opacity=".6"
-          strokeWidth="3"
-        />
-      ))}
-      <path d="M0 166Q235 254 470 141V220H0Z" fill="#337a55" />
-      <path d="M0 172Q235 260 470 147" stroke="#b4dc93" fill="none" />
-    </svg>
-  );
-}
+const icons = [Activity, Table2, Target, MessagesSquare, Sparkles];
 const tabs = ["Live feed", "Scorecard", "Predict", "Fan chat", "Ask"];
 
 function Countdown({ deadline }: { deadline: number }) {
@@ -91,7 +49,7 @@ function Countdown({ deadline }: { deadline: number }) {
         aria-hidden="true"
         style={{
           background:
-            "conic-gradient(#cbff73 " +
+            "conic-gradient(#58ffce " +
             (left / DELIVERY_MS) * 360 +
             "deg, #ffffff38 0)",
         }}
@@ -135,8 +93,12 @@ function Commentary({ balls, ai }: { balls: Ball[]; ai: boolean }) {
   return (
     <section className="commentary">
       <div className="feedHeading" ref={heading}>
-        <h2>Ball by ball</h2>
+        <h2>
+          <Activity />
+          Ball by ball
+        </h2>
         <button onClick={toggle} aria-pressed={!!frozen}>
+          {frozen ? <Play /> : <Pause />}
           {frozen
             ? unseen
               ? "Show " + unseen + " new"
@@ -366,7 +328,10 @@ function App() {
   );
   const prediction = target && (
     <section>
-      <h2>Predict the over</h2>
+      <h2>
+        <Target />
+        Predict the over
+      </h2>
       <p>
         Innings {target.innings} · Over {target.over} · How many runs?
       </p>
@@ -391,7 +356,10 @@ function App() {
   );
   const board = (
     <section>
-      <h2>Leaderboard</h2>
+      <h2>
+        <Trophy />
+        Leaderboard
+      </h2>
       {!rows.length && <p>First scores appear after a predicted over.</p>}
       {rows.slice(0, tab === "Predict" ? 100 : 5).map((r, i) => (
         <div className="line" key={r.id}>
@@ -420,18 +388,20 @@ function App() {
               } else login();
             }}
           >
+            <UserRound />
             {auth ? "Sign out" : "Sign in"}
           </button>
         </div>
       </header>
       <main className="wrap">
-        <div className="flex items-center justify-between my-5">
+        <div className="titlebar flex items-center justify-between">
           <h1>Match centre</h1>
           <span
             role="status"
             className={"status " + (status === "Live" ? "on" : "")}
           >
-            ● {status}
+            <Radio />
+            {status}
           </span>
         </div>
         {status === "Offline" && (
@@ -440,10 +410,9 @@ function App() {
         {b && s ? (
           <>
             <article>
-              <Stadium />
               <div className="relative">
                 <div className="flex items-center justify-between">
-                  <small>DEMO T20 &nbsp; / &nbsp; INNINGS {b.innings}</small>
+                  <small>T20 DEMO &nbsp; · &nbsp; INNINGS {b.innings}</small>
                   {status === "Live" && <Countdown deadline={deadline} />}
                 </div>
                 <h2>
@@ -467,7 +436,8 @@ function App() {
                     </em>
                   )}
                 </div>
-                <div className="flex gap-5 text-sm">
+                <div className="stats">
+                  <ChartNoAxesColumn />
                   <span>
                     CRR &nbsp;<b>{b.rate}</b>
                   </span>
@@ -490,22 +460,28 @@ function App() {
                   .map((x) => (
                     <Badge key={x.seq} ball={x} />
                   ))}
-                <b className="ml-auto">{b.total} runs</b>
+                <b className="ml-auto">
+                  {b.total} {b.total === 1 ? "run" : "runs"}
+                </b>
               </div>
             </article>
             <nav>
-              {tabs.map((t) => (
-                <button
-                  key={t}
-                  aria-pressed={tab === t}
-                  onClick={() => {
-                    setTab(t);
-                    setError("");
-                  }}
-                >
-                  {t}
-                </button>
-              ))}
+              {tabs.map((t, i) => {
+                const Icon = icons[i];
+                return (
+                  <button
+                    key={t}
+                    aria-pressed={tab === t}
+                    onClick={() => {
+                      setTab(t);
+                      setError("");
+                    }}
+                  >
+                    <Icon />
+                    {t}
+                  </button>
+                );
+              })}
             </nav>
             {error && <p role="alert">{error}</p>}
             <div className="grid gap-5 md:grid-cols-[1.8fr_1fr] items-start">
@@ -570,7 +546,10 @@ function App() {
                 )}
                 {tab === "Fan chat" && (
                   <section>
-                    <h2>Fan chat</h2>
+                    <h2>
+                      <MessagesSquare />
+                      Fan chat
+                    </h2>
                     <div
                       ref={end}
                       role="log"
@@ -609,7 +588,10 @@ function App() {
                 )}
                 {tab === "Ask" && (
                   <section>
-                    <h2>Ask the match</h2>
+                    <h2>
+                      <Sparkles />
+                      Ask the match
+                    </h2>
                     <p>
                       Current innings ·{" "}
                       {ai
@@ -659,6 +641,7 @@ function App() {
                           r.start();
                         }}
                       >
+                        <Mic />
                         {listening ? "Listening…" : "Use microphone"}
                       </button>
                     )}
@@ -669,11 +652,15 @@ function App() {
                 )}
               </div>
               <aside className="grid gap-4">
+                {tab !== "Predict" && prediction}
+                {board}
                 <section>
-                  <h2>Wicket alerts</h2>
+                  <h2>
+                    <Bell />
+                    Wicket alerts
+                  </h2>
                   <p>
-                    Get a notification on this device when a batter is out, even
-                    with the tab closed.
+                    Get notified when a wicket falls, even with this tab closed.
                   </p>
                   {supported ? (
                     <button
@@ -688,8 +675,7 @@ function App() {
                     <p>Push is unavailable in this browser.</p>
                   )}
                 </section>
-                {tab !== "Predict" && prediction}
-                {board}
+
                 {summary && (
                   <section>
                     <h2>Innings {summary.innings} recap</h2>

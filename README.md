@@ -48,3 +48,10 @@ Run node features.mjs for an isolated Chrome test with simulated speech and push
 
 To add a second socket hub, set REDIS_URL on both processes, start npm start once, then npm run relay in another terminal. Point ORIGIN_URL at the primary HTTP service. Route /ws to either the primary or relay (default 3001) and all other app requests to the primary. Keep Redis private. Run node relay-test.mjs with REDIS_URL exported in the shell pointing to an isolated test broker (default redis://127.0.0.1:46379). Local verification used a fakeredis TCP test double with Windows nonblocking sockets. Both hubs received sequences 1, 2 and 3 in order. Real Redis and hosted failover remain unverified.
 The scoreboard counts down to the next scheduled delivery. Scroll into commentary or select Pause feed to hold a reading position. Use the new-ball count to catch up. With the app running, node pace-test.mjs checks countdown, scoring effects, reduced motion and feed pause using deterministic browser events.
+## Visual assets
+
+The night stadium in public/stadium.png was generated with the built-in OpenAI image generation tool. Manrope is served locally through Fontsource. Interface icons use Lucide React.
+
+Final image prompt
+
+Photorealistic premium sports broadcast background, panoramic ultra wide 3:1 banner. Night cricket stadium in India. Dramatic cinematic view from high in the stands down onto a vivid emerald oval cricket field, central tan cricket pitch positioned at 72% across the frame and 62% down, tiny scattered players, crowd sparkling, luminous turquoise blue and white floodlights on high towers, thin violet haze, deep midnight navy sky. The left 40 percent fades naturally into dark navy shadow, detail focused on right. Stadium rim and floodlights near middle height to allow a wide crop. No foreground people, no words, logos, numbers, UI, graphics or watermark. Crisp atmospheric sports photography.

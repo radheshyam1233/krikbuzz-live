@@ -1,4 +1,4 @@
-const cacheName = "krikbuzz-shell-v1";
+const cacheName = "krikbuzz-shell-v2";
 self.addEventListener("install", (e) =>
   e.waitUntil(
     (async () => {
@@ -9,7 +9,18 @@ self.addEventListener("install", (e) =>
           /(?:src|href)="(\/assets\/[^"]+)"/g,
         ),
       ].map((m) => m[1]);
-      await cache.addAll([...assets, "/icon.svg", "/manifest.webmanifest"]);
+      const fonts = [];
+      for (const css of assets.filter((x) => x.endsWith(".css"))) {
+        const body = await (await fetch(css)).text();
+        for (const m of body.matchAll(/url\(["']?(\/assets\/[^)"']+\.woff2)/g))
+          fonts.push(m[1]);
+      }
+      await cache.addAll([
+        ...new Set([...assets, ...fonts]),
+        "/stadium.png",
+        "/icon.svg",
+        "/manifest.webmanifest",
+      ]);
       await cache.put("/", html);
       await self.skipWaiting();
     })(),
