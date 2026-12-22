@@ -3,7 +3,7 @@
     React + Tailwind ── REST + Bearer ──► Express ──► SQLite WAL
            ▲                              │           ▲
            │                              └──► Gemini │
-           └── /ws ◄── ws hub ◄── commit ◄── 2.5 s simulator
+           └── /ws ◄── ws hub ◄── commit ◄── 3 s simulator
                          ▲
                          └── delayed commentary, chat, standings, recap
 

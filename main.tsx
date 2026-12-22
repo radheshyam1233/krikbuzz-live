@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
-import { next, buckets, teams, type Ball } from "./game.ts";
+import { DELIVERY_MS, next, buckets, teams, type Ball } from "./game.ts";
 import "./style.css";
 const base = "/api/matches/demo";
 const saved = (key: string) => JSON.parse(localStorage.getItem(key) || "null");
@@ -77,7 +77,104 @@ function Stadium() {
   );
 }
 const tabs = ["Live feed", "Scorecard", "Predict", "Fan chat", "Ask"];
+
+function Countdown({ deadline }: { deadline: number }) {
+  const [now, update] = useState(Date.now);
+  useEffect(() => {
+    const id = setInterval(() => update(Date.now()), 100);
+    return () => clearInterval(id);
+  }, []);
+  const left = Math.max(0, Math.min(DELIVERY_MS, deadline - now));
+  return (
+    <span className="countdown">
+      <i
+        aria-hidden="true"
+        style={{
+          background:
+            "conic-gradient(#cbff73 " +
+            (left / DELIVERY_MS) * 360 +
+            "deg, #ffffff38 0)",
+        }}
+      />
+      {left ? "Next ball in " + Math.ceil(left / 1000) + "s" : "Bowling…"}
+    </span>
+  );
+}
+function Commentary({ balls, ai }: { balls: Ball[]; ai: boolean }) {
+  const [frozen, freeze] = useState<Ball[] | null>(null);
+  const heading = useRef<HTMLDivElement>(null);
+  const live = useRef(balls);
+  live.current = balls;
+  const manual = useRef(false);
+  useEffect(() => {
+    function read() {
+      const top = heading.current?.parentElement?.getBoundingClientRect().top;
+      if (top === undefined || manual.current) return;
+      if (top < -12) freeze((old) => old ?? live.current);
+      else if (top > 12) freeze(null);
+    }
+    window.addEventListener("scroll", read, { passive: true });
+    return () => window.removeEventListener("scroll", read);
+  }, []);
+  const visible = frozen ?? balls,
+    latest = visible.at(-1)!;
+  const unseen = Math.max(0, balls.at(-1)!.seq - latest.seq);
+  function toggle() {
+    if (!frozen) {
+      manual.current = true;
+      freeze(balls);
+      return;
+    }
+    manual.current = false;
+    heading.current?.parentElement?.scrollIntoView({
+      block: "start",
+      behavior: "instant",
+    });
+    freeze(null);
+  }
+  return (
+    <section className="commentary">
+      <div className="feedHeading" ref={heading}>
+        <h2>Ball by ball</h2>
+        <button onClick={toggle} aria-pressed={!!frozen}>
+          {frozen
+            ? unseen
+              ? "Show " + unseen + " new"
+              : "Resume feed"
+            : "Pause feed"}
+        </button>
+      </div>
+      <p>
+        {frozen
+          ? "Feed paused · Score stays live"
+          : (ai ? "Gemini + instant match updates" : "Instant match updates") +
+            " · Latest first"}
+      </p>
+      <div aria-live="polite" className="sr-only">
+        {latest.commentary} {latest.score.runs} for {latest.score.wickets}
+      </div>
+      {visible
+        .slice(-20)
+        .reverse()
+        .map((x) => (
+          <div className="line" key={x.seq} data-seq={x.seq}>
+            <small>
+              {x.over - 1}.{x.ball}
+            </small>
+            <Badge ball={x} />
+            <span className="grow">{x.commentary}</span>
+            <b>
+              {x.score.runs}/{x.score.wickets}
+            </b>
+          </div>
+        ))}
+    </section>
+  );
+}
 function App() {
+  const [deadline, setDeadline] = useState(0);
+  const [event, setEvent] = useState<number | null>(null);
+
   const [balls, setBalls] = useState<Ball[]>(saved("balls") || []),
     [status, setStatus] = useState("Connecting"),
     [tab, setTab] = useState(tabs[0]),
@@ -118,7 +215,11 @@ function App() {
       dead = false;
     async function connect() {
       try {
+        const sent = Date.now();
         const [match] = await api("/api/matches");
+        const offset = (Date.now() + sent) / 2 - match.serverTime;
+        setDeadline(match.nextAt + offset);
+        setEvent(null);
         if (dead) return;
         setAi(match.ai);
         if (!seq || seq > match.latest.seq) {
@@ -145,6 +246,10 @@ function App() {
               return;
             }
             seq = m.seq;
+            if (m.seq > match.latest.seq) {
+              setDeadline((m.nextAt ?? m.at + DELIVERY_MS) + offset);
+              if (Date.now() - m.at - offset < 1200) setEvent(m.seq);
+            }
             setBalls((old) => [...old.slice(-39), m]);
           }
           if (m.type === "commentary")
@@ -337,12 +442,30 @@ function App() {
             <article>
               <Stadium />
               <div className="relative">
-                <small>DEMO T20 &nbsp; / &nbsp; INNINGS {b.innings}</small>
+                <div className="flex items-center justify-between">
+                  <small>DEMO T20 &nbsp; / &nbsp; INNINGS {b.innings}</small>
+                  {status === "Live" && <Countdown deadline={deadline} />}
+                </div>
                 <h2>
                   {s.team} <span>vs {teams[b.innings % 2]}</span>
                 </h2>
                 <div className="score">
-                  {s.runs}/{s.wickets} <span>{b.overs} ov</span>
+                  <strong
+                    key={b.seq}
+                    className={event === b.seq ? "scoreChange" : ""}
+                  >
+                    {s.runs}/{s.wickets}
+                  </strong>{" "}
+                  <span>{b.overs} ov</span>
+                  {event === b.seq && ["4", "6", "W"].includes(b.result) && (
+                    <em key={"hit" + b.seq} className={"hit r" + b.result}>
+                      {b.result === "W"
+                        ? "WICKET"
+                        : b.result === "6"
+                          ? "SIX"
+                          : "FOUR"}
+                    </em>
+                  )}
                 </div>
                 <div className="flex gap-5 text-sm">
                   <span>
@@ -387,35 +510,7 @@ function App() {
             {error && <p role="alert">{error}</p>}
             <div className="grid gap-5 md:grid-cols-[1.8fr_1fr] items-start">
               <div className="grid gap-4 min-w-0">
-                {tab === tabs[0] && (
-                  <section>
-                    <h2>Ball by ball</h2>
-                    <p>
-                      {ai
-                        ? "Gemini + instant match updates"
-                        : "Instant match updates"}{" "}
-                      · Latest first
-                    </p>
-                    <div aria-live="polite" className="sr-only">
-                      {b.commentary} {s.runs} for {s.wickets}
-                    </div>
-                    {balls
-                      .slice(-20)
-                      .reverse()
-                      .map((x) => (
-                        <div className="line" key={x.seq}>
-                          <small>
-                            {x.over - 1}.{x.ball}
-                          </small>
-                          <Badge ball={x} />
-                          <span className="grow">{x.commentary}</span>
-                          <b>
-                            {x.score.runs}/{x.score.wickets}
-                          </b>
-                        </div>
-                      ))}
-                  </section>
-                )}
+                {tab === tabs[0] && <Commentary balls={balls} ai={ai} />}
                 {tab === "Scorecard" && (
                   <section>
                     <h2>{s.team}</h2>

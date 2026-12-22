@@ -319,3 +319,133 @@ input {
     font-size: 9px;
   }
 }
+
+.countdown {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.countdown i {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  mask: radial-gradient(circle, transparent 43%, #000 46%);
+}
+.score {
+  position: relative;
+}
+.score strong {
+  display: inline-block;
+  font-weight: inherit;
+}
+.hit {
+  position: absolute;
+  right: 0;
+  top: 22%;
+  padding: 8px 13px;
+  border-radius: 8px;
+  color: #102c27;
+  font: bold italic 18px Arial;
+  letter-spacing: 1px;
+  animation: celebrate 2.45s both;
+}
+.hit.rW {
+  color: #8d1515;
+}
+.scoreChange {
+  animation: scoreIn 0.42s ease-out;
+}
+@keyframes scoreIn {
+  from {
+    transform: translateY(4px);
+    color: #cbff73;
+  }
+  to {
+    transform: none;
+    color: white;
+  }
+}
+@keyframes celebrate {
+  0% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  14% {
+    opacity: 1;
+    transform: scale(1.08) rotate(-4deg);
+  }
+  22%,
+  82% {
+    opacity: 1;
+    transform: rotate(-4deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.feedHeading {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: white;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  margin-top: -8px;
+  gap: 5px;
+}
+.feedHeading button {
+  font-size: 13px;
+  padding: 7px 10px;
+  border-radius: 20px;
+  background: #eaf5ee;
+  color: #076044;
+}
+.feedHeading button[aria-pressed="true"] {
+  background: #cbff73;
+}
+.commentary {
+  overflow-anchor: none;
+}
+.strip {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+@media (max-width: 420px) {
+  .hit {
+    font-size: 13px;
+    padding: 6px 8px;
+  }
+  .countdown {
+    font-size: 11px;
+  }
+  article small {
+    font-size: 9px;
+    letter-spacing: 0.5px;
+  }
+  .score {
+    font-size: clamp(38px, 12vw, 49px);
+  }
+  .score span {
+    font-size: 14px;
+  }
+  .commentary p {
+    min-height: 42px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scoreChange,
+  .hit {
+    animation: none;
+  }
+}
+.commentary {
+  scroll-margin-top: 20px;
+}

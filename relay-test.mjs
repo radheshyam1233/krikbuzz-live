@@ -39,7 +39,7 @@ try {
     });
     await once(c, "open");
   }
-  await new Promise((r) => setTimeout(r, 5500));
+  await new Promise((r) => setTimeout(r, 6500));
   console.log(
     "Origin and relay",
     clients.map((c) => c.seqs),

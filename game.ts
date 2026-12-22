@@ -1,3 +1,4 @@
+export const DELIVERY_MS = 3000;
 export const buckets = ["0-5", "6-10", "11+"];
 export const teams = ["Mumbai Waves", "Delhi Falcons"];
 const players = [

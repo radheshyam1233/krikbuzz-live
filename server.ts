@@ -6,7 +6,15 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { createServer } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
-import { deliver, fresh, next, buckets, points, type Ball } from "./game.ts";
+import {
+  DELIVERY_MS,
+  deliver,
+  fresh,
+  next,
+  buckets,
+  points,
+  type Ball,
+} from "./game.ts";
 import { answer, generate, enabled } from "./ai.ts";
 const db = new DatabaseSync(process.env.DB_PATH || "match.sqlite");
 db.exec(`pragma journal_mode=WAL;
@@ -198,6 +206,7 @@ function takeBackgroundRequest() {
   remaining--;
   return true;
 }
+let nextAt = Date.now() + DELIVERY_MS;
 function tick() {
   const outcomes = [
     "0",
@@ -235,7 +244,7 @@ function tick() {
     throw e;
   }
   last = b;
-  broadcast(b);
+  broadcast({ ...b, nextAt });
   if (b.closed || b.score.ended)
     broadcast({ type: "leaderboard", rows: board() });
   if (b.result === "W") setImmediate(() => void notify(b));
@@ -264,6 +273,8 @@ app.get("/api/matches", (_, r) =>
       name: "Mumbai Waves vs Delhi Falcons",
       status: "live",
       latest: last,
+      serverTime: Date.now(),
+      nextAt,
       ai: enabled,
     },
   ]),
@@ -381,7 +392,17 @@ app.post(root + "/ask", async (req, res) => {
   res.json({ answer: await answer(b, q), seq: b.seq });
 });
 app.use(express.static("dist"));
-setInterval(tick, 2500);
+function schedule() {
+  setTimeout(
+    () => {
+      nextAt = Date.now() + DELIVERY_MS;
+      schedule();
+      tick();
+    },
+    Math.max(0, nextAt - Date.now()),
+  );
+}
+schedule();
 server.listen(
   Number(process.env.PORT || 3000),
   process.env.HOST || "127.0.0.1",

@@ -95,9 +95,12 @@ test(
       Array.from({ length: 50 }, () => connect(b.seq)),
     );
     const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-    await wait(5200);
+    await wait(6400);
     const live = (await call("/balls?since=" + b.seq)).balls;
     assert.ok(live.length >= 2);
+    const interval = live[1].at - live[0].at;
+    console.log("Scheduled interval (ms)", interval);
+    assert.ok(Math.abs(interval - 3000) < 150);
     const seqs = (arr) =>
       arr.filter((x) => x.type === "ball").map((x) => x.seq);
     await wait(50);
