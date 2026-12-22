@@ -36,3 +36,25 @@ self.addEventListener("fetch", (e) => {
       .catch(() => caches.match(e.request)),
   );
 });
+
+self.addEventListener("push", (event) => {
+  if (!event.data) return;
+  const { title, body, seq } = event.data.json();
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: "/icon.svg",
+      tag: "wicket-" + seq,
+    }),
+  );
+});
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      const tabs = await self.clients.matchAll({ type: "window" });
+      const tab = tabs.find((c) => new URL(c.url).pathname === "/");
+      return tab ? tab.focus() : self.clients.openWindow("/");
+    })(),
+  );
+});

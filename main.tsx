@@ -209,6 +209,50 @@ function App() {
       setPicks((old) => [p, ...old]);
     });
   }
+  const [listening, setListening] = useState(false);
+  const [alerts, setAlerts] = useState(false);
+  const supported =
+    "PushManager" in window &&
+    "Notification" in window &&
+    "serviceWorker" in navigator;
+  useEffect(() => {
+    if (supported)
+      navigator.serviceWorker.ready
+        .then((reg) => reg.pushManager.getSubscription())
+        .then((sub) => setAlerts(!!sub))
+        .catch(show);
+  }, []);
+  function toggleAlerts() {
+    if (!auth) return login();
+    act(async () => {
+      if (!alerts && (await Notification.requestPermission()) !== "granted")
+        throw Error(
+          "Allow notifications in browser settings to get wicket alerts.",
+        );
+      const reg = await navigator.serviceWorker.ready;
+      let subscription = await reg.pushManager.getSubscription();
+      if (alerts) {
+        if (subscription) {
+          await api("alerts", { enabled: false, subscription });
+          await subscription.unsubscribe();
+        }
+        setAlerts(false);
+      } else {
+        const { publicKey } = await api("alerts");
+        subscription ??= await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: publicKey,
+        });
+        try {
+          await api("alerts", { enabled: true, subscription });
+          setAlerts(true);
+        } catch (e) {
+          await subscription.unsubscribe();
+          throw e;
+        }
+      }
+    });
+  }
   const Speech =
     (window as any).SpeechRecognition ||
     (window as any).webkitSpeechRecognition;
@@ -506,7 +550,12 @@ function App() {
                       <button
                         className="chip"
                         onClick={() => {
+                          if (!auth) return login();
+                          if (listening || busy) return;
                           const r = new Speech();
+                          setError("");
+                          r.onstart = () => setListening(true);
+                          r.onend = () => setListening(false);
                           r.lang = "en-IN";
                           r.onresult = (e: any) =>
                             ask(e.results[0][0].transcript);
@@ -515,7 +564,7 @@ function App() {
                           r.start();
                         }}
                       >
-                        Use microphone
+                        {listening ? "Listening…" : "Use microphone"}
                       </button>
                     )}
                     <div role="status" className="my-4">
@@ -525,6 +574,25 @@ function App() {
                 )}
               </div>
               <aside className="grid gap-4">
+                <section>
+                  <h2>Wicket alerts</h2>
+                  <p>
+                    Get a notification on this device when a batter is out, even
+                    with the tab closed.
+                  </p>
+                  {supported ? (
+                    <button
+                      className="chip"
+                      aria-pressed={alerts}
+                      disabled={busy}
+                      onClick={toggleAlerts}
+                    >
+                      {alerts ? "Turn off alerts" : "Enable alerts"}
+                    </button>
+                  ) : (
+                    <p>Push is unavailable in this browser.</p>
+                  )}
+                </section>
                 {tab !== "Predict" && prediction}
                 {board}
                 {summary && (

@@ -31,6 +31,7 @@ test(
         HOST: "127.0.0.1",
         DB_PATH: ":memory:",
         PORT: "43128",
+        REDIS_URL: "",
         ADMIN_EMAIL: admin,
         ADMIN_PASSWORD: password,
         GEMINI_API_KEY: "",
@@ -152,3 +153,44 @@ test(
     assert.equal((await call("/summary")).highlights.length, 3);
   },
 );
+
+import express from "express";
+import { DatabaseSync } from "node:sqlite";
+import { allowed, installPush } from "./push.ts";
+import { generateRequestDetails, generateVAPIDKeys } from "web-push";
+import { randomBytes } from "node:crypto";
+test("wicket only, signed push request and expired endpoint cleanup", async () => {
+  const db = new DatabaseSync(":memory:");
+  const sub = {
+    endpoint: "https://fcm.googleapis.com/fcm/send/test",
+    keys: {
+      p256dh: generateVAPIDKeys().publicKey,
+      auth: randomBytes(16).toString("base64url"),
+    },
+  };
+  assert.ok(allowed(sub));
+  assert.equal(allowed({ ...sub, endpoint: "https://localhost/test" }), false);
+  let sent = 0,
+    details,
+    payload;
+  const notify = installPush(express(), db, async (s, p, o) => {
+    sent++;
+    payload = JSON.parse(p);
+    details = generateRequestDetails(s, p, o);
+    throw { statusCode: 410 };
+  });
+  db.prepare("insert into alerts values(?,?,?)").run(
+    sub.endpoint,
+    1,
+    JSON.stringify(sub),
+  );
+  await notify(deliver(fresh(), "4", 1));
+  assert.equal(sent, 0);
+  await notify(deliver(fresh(), "W", 2));
+  assert.equal(sent, 1);
+  assert.equal(payload.seq, 2);
+  assert.match(payload.title, /Wicket/);
+  assert.ok(details.headers.Authorization);
+  assert.equal(db.prepare("select count(*) n from alerts").get().n, 0);
+  db.close();
+});

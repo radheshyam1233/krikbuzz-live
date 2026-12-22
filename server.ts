@@ -1,3 +1,4 @@
+import { installPush } from "./push.ts";
 import "dotenv/config";
 import express from "express";
 import { DatabaseSync } from "node:sqlite";
@@ -86,8 +87,22 @@ app.post(["/api/auth/signup", "/api/auth/login"], async (req, res) => {
     user: { id: row.id, name: row.name, email, role: row.role },
   });
 });
+const publisher = process.env.REDIS_URL
+  ? (await import("redis")).createClient({
+      url: process.env.REDIS_URL,
+      disableOfflineQueue: true,
+    })
+  : null;
+if (publisher) {
+  publisher.on("error", () => console.warn("Redis publisher unavailable"));
+  void publisher.connect().catch(() => console.warn("Redis connection failed"));
+}
 function broadcast(data: unknown) {
   const msg = JSON.stringify(data);
+  if (publisher?.isReady)
+    void publisher
+      .publish("krikbuzz:demo", msg)
+      .catch(() => console.warn("Publish failed"));
   for (const c of hub.clients)
     if (c.readyState === WebSocket.OPEN) {
       if (c.bufferedAmount > 8e6) c.terminate();
@@ -223,6 +238,7 @@ function tick() {
   broadcast(b);
   if (b.closed || b.score.ended)
     broadcast({ type: "leaderboard", rows: board() });
+  if (b.result === "W") setImmediate(() => void notify(b));
   if (takeBackgroundRequest()) void comment(b);
   if (b.score.ended) void summarize(b);
   return b;
@@ -288,6 +304,7 @@ app.use(root, (req, res, go) => {
   res.locals.u = u;
   go();
 });
+const notify = installPush(app, db);
 app.post(root + "/simulate", (_, res) =>
   res.locals.u.role === "admin"
     ? res.json(tick())
