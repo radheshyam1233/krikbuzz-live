@@ -1,6 +1,6 @@
 import { facts, type Ball } from "./game.ts";
 export const enabled = !!process.env.GEMINI_API_KEY;
-export async function generate(task: string, data: unknown) {
+export async function generate(task: string, data: unknown, audio?: Buffer) {
   if (!enabled) return "";
   try {
     const model = process.env.GEMINI_MODEL || "gemini-3.1-flash-lite";
@@ -10,7 +10,7 @@ export async function generate(task: string, data: unknown) {
         ":generateContent",
       {
         method: "POST",
-        signal: AbortSignal.timeout(7000),
+        signal: AbortSignal.timeout(audio ? 16000 : 7000),
         headers: {
           "content-type": "application/json",
           "x-goog-api-key": process.env.GEMINI_API_KEY!,
@@ -25,7 +25,20 @@ export async function generate(task: string, data: unknown) {
               },
             ],
           },
-          contents: [{ parts: [{ text: JSON.stringify(data) }] }],
+          contents: [
+            {
+              parts: audio
+                ? [
+                    {
+                      inlineData: {
+                        mimeType: "audio/wav",
+                        data: audio.toString("base64"),
+                      },
+                    },
+                  ]
+                : [{ text: JSON.stringify(data) }],
+            },
+          ],
         }),
       },
     );
@@ -39,6 +52,8 @@ export async function generate(task: string, data: unknown) {
   return "";
 }
 export async function answer(b: Ball, q: string) {
+  if (/^(hello|hi|hey)([ ,.?!]*(hello|hi|hey))*[ .?!]*$/i.test(q))
+    return "Hello! Try asking “Who is the top scorer?” or “What’s the score?”";
   const options = facts(b);
   const refusal =
     "I can only report this innings’ score, run rate, leading batter, latest over or last ball.";

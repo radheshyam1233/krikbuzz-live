@@ -197,3 +197,19 @@ test("wicket only, signed push request and expired endpoint cleanup", async () =
   assert.equal(db.prepare("select count(*) n from alerts").get().n, 0);
   db.close();
 });
+
+test("prediction stays open between overs, locks even on a wide and rolls at twenty", () => {
+  let s = fresh();
+  for (let i = 1; i <= 120; i++) {
+    s = deliver(s, "0", i).score;
+    if (i % 6 === 0 && i < 120) {
+      assert.deepEqual(next(s), { innings: 1, over: i / 6 + 1 });
+      const wide = deliver(s, "Wd", i + 1);
+      assert.deepEqual(
+        next(wide.score),
+        i === 114 ? { innings: 2, over: 1 } : { innings: 1, over: i / 6 + 2 },
+      );
+    }
+  }
+  assert.deepEqual(next(s), { innings: 2, over: 1 });
+});

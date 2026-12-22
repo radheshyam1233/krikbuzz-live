@@ -34,6 +34,9 @@ export function fresh(innings = 1) {
 }
 export type Score = ReturnType<typeof fresh>;
 export function next(s: Score) {
+  // At six legal balls the next over is still open until its first delivery (including a wide).
+  if (!s.ended && s.legal > 0 && s.legal % 6 === 0 && s.overRuns === 0)
+    return { innings: s.innings, over: s.legal / 6 + 1 };
   return s.ended || s.legal >= 114
     ? { innings: s.innings + 1, over: 1 }
     : { innings: s.innings, over: Math.floor(s.legal / 6) + 2 };

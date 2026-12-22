@@ -1,3 +1,5 @@
+import "@fontsource-variable/space-grotesk/index.css";
+import Voice from "./Voice.tsx";
 import "@fontsource-variable/manrope/index.css";
 import {
   Activity,
@@ -11,7 +13,6 @@ import {
   Pause,
   Play,
   Radio,
-  Mic,
   ChartNoAxesColumn,
 } from "lucide-react";
 import React, { useState, useEffect, useRef } from "react";
@@ -249,11 +250,21 @@ function App() {
   useEffect(() => {
     if (b) localStorage.setItem("balls", JSON.stringify(balls));
   }, [balls]);
+  const revision = useRef(0);
+  const settlement = b && (b.closed || s?.ended) ? b.seq : 0;
   useEffect(() => {
+    const id = ++revision.current;
     if (auth && status === "Live")
-      api("predictions").then(setPicks).catch(show);
-    else setPicks([]);
-  }, [auth, target?.innings, target?.over, status]);
+      api("predictions")
+        .then((rows) => {
+          if (id === revision.current) setPicks(rows);
+        })
+        .catch(show);
+    else if (!auth) setPicks([]);
+    return () => {
+      revision.current++;
+    };
+  }, [auth, target?.innings, target?.over, status, settlement]);
   useEffect(() => {
     if (end.current) end.current.scrollTop = end.current.scrollHeight;
   }, [chat, tab]);
@@ -263,6 +274,7 @@ function App() {
   }
   function ask(q: string) {
     setQuestion(q);
+    setReply("");
     if (!auth) return login();
     act(async () => {
       const a = await api("ask", { question: q });
@@ -273,10 +285,16 @@ function App() {
     if (!auth) return login();
     act(async () => {
       const p = await api("predictions", { ...target, bucket });
-      setPicks((old) => [p, ...old]);
+      revision.current++;
+      setPicks((old) =>
+        [
+          p,
+          ...old.filter((x) => x.innings !== p.innings || x.over !== p.over),
+        ].slice(0, 10),
+      );
     });
   }
-  const [listening, setListening] = useState(false);
+
   const [alerts, setAlerts] = useState(false);
   const supported =
     "PushManager" in window &&
@@ -320,9 +338,6 @@ function App() {
       }
     });
   }
-  const Speech =
-    (window as any).SpeechRecognition ||
-    (window as any).webkitSpeechRecognition;
   const pick = picks.find(
     (p) => p.innings === target?.innings && p.over === target?.over,
   );
@@ -333,11 +348,16 @@ function App() {
         Predict the over
       </h2>
       <p>
-        Innings {target.innings} · Over {target.over} · How many runs?
+        Innings {target.innings} · <strong>Over {target.over}</strong> ·{" "}
+        {teams[(target.innings - 1) % 2]}
       </p>
+      <div className="pickPrompt">
+        {pick ? "Your prediction is locked" : "How many runs will they score?"}
+      </div>
       <div className="flex gap-2 my-4">
         {buckets.map((x) => (
           <button
+            aria-pressed={pick?.bucket === x}
             className={"pick " + (pick?.bucket === x ? "chosen" : "")}
             disabled={!!pick || busy || status !== "Live"}
             key={x}
@@ -349,8 +369,8 @@ function App() {
       </div>
       <p>
         {pick
-          ? "Locked in · " + pick.bucket + " runs"
-          : "10 pts for exact · 3 pts for adjacent"}
+          ? pick.bucket + " runs · Results after over " + target.over
+          : "10 pts for a match · 3 pts for a neighbouring range"}
       </p>
     </section>
   );
@@ -535,9 +555,19 @@ function App() {
                       {!picks.length && <p>No predictions yet.</p>}
                       {picks.map((p) => (
                         <div className="line" key={p.innings + "-" + p.over}>
-                          Innings {p.innings} · Over {p.over} · {p.bucket}{" "}
+                          <span className="grow">
+                            Innings {p.innings} · Over {p.over}
+                            <br />
+                            <strong>{p.bucket} runs</strong>
+                          </span>
                           <b>
-                            {p.points == null ? "Pending" : p.points + " pts"}
+                            {p.voided
+                              ? "Over cancelled"
+                              : p.points != null
+                                ? p.points + " pts"
+                                : p.innings === b.innings && p.over === b.over
+                                  ? "In play"
+                                  : "Locked"}
                           </b>
                         </div>
                       ))}
@@ -593,10 +623,7 @@ function App() {
                       Ask the match
                     </h2>
                     <p>
-                      Current innings ·{" "}
-                      {ai
-                        ? "Gemini question routing"
-                        : "Local question matching"}
+                      Ask about the score, the last ball or the leading batter.
                     </p>
                     {[
                       "Who is the top scorer?",
@@ -614,7 +641,15 @@ function App() {
                         ask(question);
                       }}
                     >
-                      <input
+                      <textarea
+                        rows={2}
+                        maxLength={240}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && !e.shiftKey) {
+                            e.preventDefault();
+                            e.currentTarget.form?.requestSubmit();
+                          }
+                        }}
                         value={question}
                         onChange={(e) => setQuestion(e.target.value)}
                         required
@@ -623,31 +658,19 @@ function App() {
                       />
                       <button disabled={busy}>Ask</button>
                     </form>
-                    {Speech && (
-                      <button
-                        className="chip"
-                        onClick={() => {
-                          if (!auth) return login();
-                          if (listening || busy) return;
-                          const r = new Speech();
-                          setError("");
-                          r.onstart = () => setListening(true);
-                          r.onend = () => setListening(false);
-                          r.lang = "en-IN";
-                          r.onresult = (e: any) =>
-                            ask(e.results[0][0].transcript);
-                          r.onerror = () =>
-                            setError("Voice unavailable. Type your question.");
-                          r.start();
-                        }}
-                      >
-                        <Mic />
-                        {listening ? "Listening…" : "Use microphone"}
-                      </button>
-                    )}
-                    <div role="status" className="my-4">
+
+                    <div role="status" className="answer">
                       {busy ? "Checking…" : reply}
                     </div>
+                    <Voice
+                      key={auth?.user.id ?? "visitor"}
+                      ai={ai}
+                      signedIn={!!auth}
+                      login={login}
+                      busy={busy}
+                      ask={ask}
+                      preview={setQuestion}
+                    />
                   </section>
                 )}
               </div>
