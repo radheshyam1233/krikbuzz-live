@@ -1,11 +1,15 @@
 # Architecture and solo walkthrough
 
-    React + Tailwind ── REST + Bearer ──► Express ──► SQLite WAL
+    React + Tailwind ── REST + Bearer ──► Express ──► SQLite (memory on Render, WAL locally)
            ▲                              │           ▲
            │                              └──► Gemini │
            └── /ws ◄── ws hub ◄── commit ◄── 3 s simulator
                          ▲
                          └── delayed commentary, chat, standings, recap
+
+    Render SQLite ──► compressed snapshots and blocks ──► MongoDB Atlas
+    Ball facts ──► reviewed Gemini library ──► immediate commentary
+    Optional Gemini request ──► asynchronous commentary update
 
 ## Data model
 

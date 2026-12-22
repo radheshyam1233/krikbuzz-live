@@ -1,3 +1,4 @@
+import { lines } from "./commentary.ts";
 export const DELIVERY_MS = 3000;
 export const buckets = ["0-5", "6-10", "11+"];
 export const teams = ["Mumbai Waves", "Delhi Falcons"];
@@ -85,20 +86,7 @@ export function deliver(previous: Score, result: string, seq: number) {
     total,
     overs: Math.floor(s.legal / 6) + "." + (s.legal % 6),
     rate: s.legal ? ((6 * s.runs) / s.legal).toFixed(2) : "0.00",
-    commentary:
-      result === "W"
-        ? batter.name + " is out!"
-        : !legal
-          ? "Wide. One extra for " + s.team + "."
-          : batter.name +
-            ({
-              "0": " plays a dot.",
-              "1": " takes a single.",
-              "2": " adds two.",
-              "3": " collects three.",
-              "4": " hits a four!",
-              "6": " clears the rope for six!",
-            }[result] || ""),
+    commentary: lines[batter.name]?.[result] ?? batter.name + " · " + result,
     at: Date.now(),
   };
 }

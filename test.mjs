@@ -224,3 +224,15 @@ test("prediction stays open between overs, locks even on a wide and rolls at twe
   }
   assert.deepEqual(next(s), { innings: 2, over: 1 });
 });
+
+test("all 88 batter and outcome pairs have grounded commentary", () => {
+  const checks = { 0: /dot|no run|nothing|fails to score/, 1: /single|one/, 2: /two/, 3: /three/, 4: /four/, 6: /six/, W: /out|dismissed/, Wd: /One extra/ };
+  const s = fresh();
+  for (const [index, player] of s.bat.entries()) {
+    for (const [result, expected] of Object.entries(checks)) {
+      const line = deliver({ ...s, strike: index }, result, 1).commentary;
+      assert.ok(line.includes(player.name));
+      assert.match(line, expected);
+    }
+  }
+});

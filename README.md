@@ -2,7 +2,7 @@
 
 **[Open Krikbuzz Live](https://krikbuzz-live-2hcu.onrender.com)**
 
-A mobile-first cricket centre for the simulated T20 match **demo**. Mumbai Waves and Delhi Falcons alternate independent innings. The simulator runs every 3 seconds, including when nobody is watching. This is synthetic cricket, with no external sports feed.
+A mobile-first cricket centre for the simulated T20 match **demo**. Mumbai Waves and Delhi Falcons alternate independent innings. The simulator runs every 3 seconds, while the server is awake. This is synthetic cricket, with no external sports feed.
 
 ## Run locally
 
@@ -16,6 +16,8 @@ Open http://127.0.0.1:3000. One process serves the built React client, API and W
 
 ### Test logins
 
+For a live test, create a fresh fan login with a unique address such as fan-<your-random-suffix>@example.test and a disposable password. Sign out and sign back in to verify login. A shared public admin login would let anyone advance the match. Use npm test for isolated admin and fan accounts with temporary credentials.
+
 Anyone can read the feed and standings. Choose Sign in → Create a fan account. Use an address such as fan@example.test and a new password of at least eight characters. There is no shared password. To exercise admin access, copy .env.example to .env, set ADMIN_EMAIL to a fresh address and ADMIN_PASSWORD to a unique value of 12+ characters before starting. Log in with those values. The seed only inserts a new account and never promotes an existing fan or rotates its password. Do not publish .env or the SQLite database.
 
 ### Checks
@@ -28,8 +30,8 @@ Anyone can read the feed and standings. Choose Sign in → Create a fan account.
 
 - Persistent users, sessions, balls, predictions, leaderboard and chat use SQLite WAL. Every ball has a unique integer sequence. Wides add one extra without consuming a legal ball. The simplified simulator omits no-balls, byes, targets and bowling figures.
 - Predictions use one-based innings and over numbers. Pick the next over during the current one. During over 20 pick over 1 of the next innings. The first ever over has no pre-match window. Picks for an over skipped by an early all-out are shown as cancelled. The window remains open through the interval between overs and locks on the first delivery, even a wide. Leaderboard points accumulate across innings.
-- Chat allows five attempts per rolling ten seconds per account. Rejected messages consume slots. With no key, a limited English/Hinglish blocklist handles abuse and templates supply commentary. Question matching covers a small set of supported phrasings.
-- For Gemini set GEMINI_API_KEY and optionally GEMINI_MODEL in .env and restart. The server sends ball facts, user questions, chat text or highlight candidates to Google. Never put the key in the client. Test with a suitable model and quota before submission. At 3 seconds per ball, commentary alone can trigger 28,800 requests/day. Live Gemini 3.1 Flash-Lite sample calls passed commentary, top scorer, unsupported question refusal, safe chat and abusive chat checks. Set BACKGROUND_AI_LIMIT=5 for a limited local demo. This caps automated commentary and recap calls combined per process, then uses local templates. Interactive questions and moderation are separate. Omitting the limit enables continuous background calls. When enabled, unavailable moderation returns 503. Commentary keeps its instant line and Q&A falls back to local matching on provider failure.
+- Chat allows five attempts per rolling ten seconds per account. Rejected messages consume slots. With no key, a limited English/Hinglish blocklist handles abuse and the reviewed Gemini library supplies commentary. Question matching covers a small set of supported phrasings.
+- For Gemini set GEMINI_API_KEY and optionally GEMINI_MODEL in .env and restart. The server sends ball facts, user questions, chat text or highlight candidates to Google. Never put the key in the client. Test with a suitable model and quota before submission. At 3 seconds per ball, commentary alone can trigger 28,800 requests/day. Live Gemini 3.1 Flash-Lite sample calls passed commentary, top scorer, unsupported question refusal, safe chat and abusive chat checks. Set BACKGROUND_AI_LIMIT=5 for a limited local demo. This caps automated commentary and recap calls combined per process, then uses the reviewed commentary library and local highlight ranking. Interactive questions and moderation are separate. Omitting the limit enables continuous background calls. When enabled, unavailable moderation returns 503. Commentary keeps its instant line and Q&A falls back to local matching on provider failure.
 - PWA offline scorecard after an initial online visit. Voice input appears when the browser exposes speech recognition and requires permission. A simulated transcript passed the authenticated Q&A flow. Physical microphone recognition still needs device testing. Three highlights per completed innings use local ranking or Gemini selection. Web Push and an optional Redis WebSocket relay are included.
 
 ### Deployment checklist
@@ -40,7 +42,7 @@ Deploy the Dockerfile as one Render web service with health path /api/health. Se
 
 ### AI usage log
 
-OpenAI Codex generated the implementation, tests, styling and documentation from the supplied contest brief, ran local checks and revised the code. Runtime Gemini is optional and separate. Review the code, run the tests and make your own changes before attesting to authorship or understanding. Keep genuine dated commits. See ARCHITECTURE.md for a guided review.
+OpenAI Codex generated the implementation, tests, styling and documentation from the supplied contest brief, ran local checks and revised the code. Gemini also generated a library of 88 lines from the 11 simulated batter names and eight possible outcomes. Codex reviewed the lines and corrected wide attribution and ambiguous wording. Each delivery immediately selects its matching line from commentary.ts. With a key and remaining background budget, a live Gemini response can replace it asynchronously. Repeated identical deliveries can reuse text. This does not make a fresh model request for every delivery. Review the code, run the tests and make your own changes before attesting to authorship or understanding. Keep genuine dated commits. See ARCHITECTURE.md for a guided review.
 
 ## Alerts, voice and relay testing
 
@@ -50,7 +52,7 @@ Open Ask and press Use microphone. Allow microphone access and say “Who is the
 
 Run node features.mjs for an isolated Chrome test with simulated speech and push APIs. npm test also builds a signed encrypted Web Push request without contacting a device and exercises expired subscription removal. For live push testing, run node push-test.mjs with Google Chrome and network access. It uses a temporary profile and an isolated in-memory match, registers a real push subscription, closes the match tab, simulates a wicket and checks the service worker notification for its sequence, batter and score before unsubscribing. This passed locally on 22 December 2026. Desktop notification visibility and phone permissions depend on the device.
 
-To add a second socket hub, set REDIS_URL on both processes, start npm start once, then npm run relay in another terminal. Point ORIGIN_URL at the primary HTTP service. Route /ws to either the primary or relay (default 3001) and all other app requests to the primary. Keep Redis private. Run node relay-test.mjs with REDIS_URL exported in the shell pointing to an isolated test broker (default redis://127.0.0.1:46379). On 22 December 2026, real Redis 8.12.2 (Windows community build) passed the local two-hub test. All 25 origin and 25 relay clients received sequences 1, 2 and 3. A reconnected relay client received 4 and 5 in order. The temporary broker was stopped after testing. The everyday local app remains single-instance until Redis is configured. Public hosting and failover remain unverified.
+To add a second socket hub, set REDIS_URL on both processes, start npm start once, then npm run relay in another terminal. Point ORIGIN_URL at the primary HTTP service. Route /ws to either the primary or relay (default 3001) and all other app requests to the primary. Keep Redis private. Run node relay-test.mjs with REDIS_URL exported in the shell pointing to an isolated test broker (default redis://127.0.0.1:46379). On 22 December 2026, real Redis 8.12.2 (Windows community build) passed the local two-hub test. All 25 origin and 25 relay clients received sequences 1, 2 and 3. A reconnected relay client received 4 and 5 in order. The temporary broker was stopped after testing. The everyday local app remains single-instance until Redis is configured. The live Render deployment uses one instance. Multi-instance hosting and failover remain unverified.
 The scoreboard counts down to the next scheduled delivery. Scroll into commentary or select Pause feed to hold a reading position. Use the new-ball count to catch up. With the app running, node pace-test.mjs checks countdown, scoring effects, reduced motion and feed pause using deterministic browser events.
 ## Visual assets
 
