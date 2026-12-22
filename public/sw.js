@@ -1,4 +1,4 @@
-const cacheName = "krikbuzz-shell-v2";
+const cacheName = "krikbuzz-shell-v3";
 self.addEventListener("install", (e) =>
   e.waitUntil(
     (async () => {
@@ -17,7 +17,7 @@ self.addEventListener("install", (e) =>
       }
       await cache.addAll([
         ...new Set([...assets, ...fonts]),
-        "/stadium.png",
+        "/batter.png",
         "/icon.svg",
         "/manifest.webmanifest",
       ]);

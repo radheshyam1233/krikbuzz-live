@@ -50,13 +50,60 @@ function Countdown({ deadline }: { deadline: number }) {
         aria-hidden="true"
         style={{
           background:
-            "conic-gradient(#58ffce " +
+            "conic-gradient(#dbff46 " +
             (left / DELIVERY_MS) * 360 +
             "deg, #ffffff38 0)",
         }}
       />
       {left ? "Next ball in " + Math.ceil(left / 1000) + "s" : "Bowling…"}
     </span>
+  );
+}
+function Momentum({ balls }: { balls: Ball[] }) {
+  const b = balls.at(-1)!;
+  const recent = balls.filter((x) => x.innings === b.innings).slice(-12);
+  const runs = recent.reduce((sum, x) => sum + x.runs, 0);
+  const boundaries = recent.filter(
+    (x) => x.result === "4" || x.result === "6",
+  ).length;
+  const wickets = recent.filter((x) => x.result === "W").length;
+  return (
+    <section className="momentum">
+      <h2>
+        <ChartNoAxesColumn />
+        Scoring pulse
+      </h2>
+      <div className="pulseTotal">
+        <b>
+          {runs} {runs === 1 ? "run" : "runs"}
+        </b>
+        <span>
+          Last {recent.length} {recent.length === 1 ? "delivery" : "deliveries"}
+        </span>
+      </div>
+      <div className="bars" aria-label="Recent deliveries, oldest first">
+        {recent.map((x) => (
+          <div
+            key={x.seq}
+            className={"bar bar" + x.result}
+            title={x.commentary}
+          >
+            <i style={{ height: 6 + x.runs * 10 }} />
+            <b>{x.result}</b>
+          </div>
+        ))}
+      </div>
+      <div className="legend">
+        <span>
+          <i />
+          {boundaries} {boundaries === 1 ? "boundary" : "boundaries"}
+        </span>
+        <span>
+          <i />
+          {wickets} {wickets === 1 ? "wicket" : "wickets"}
+        </span>
+      </div>
+    </section>
   );
 }
 function Commentary({ balls, ai }: { balls: Ball[]; ai: boolean }) {
@@ -341,8 +388,16 @@ function App() {
   const pick = picks.find(
     (p) => p.innings === target?.innings && p.over === target?.over,
   );
+  const page = tabs.indexOf(tab);
+  const titles = [
+    "Match centre",
+    "Scorecard",
+    "Predictions",
+    "Fan chat",
+    "Ask the match",
+  ];
   const prediction = target && (
-    <section>
+    <section className="prediction">
       <h2>
         <Target />
         Predict the over
@@ -375,7 +430,7 @@ function App() {
     </section>
   );
   const board = (
-    <section>
+    <section className="board">
       <h2>
         <Trophy />
         Leaderboard
@@ -391,13 +446,32 @@ function App() {
     </section>
   );
   return (
-    <>
+    <div className={"app page" + page}>
       <header>
         <div className="wrap flex items-center justify-between">
           <div className="brand">
             <i />
             krikbuzz <em>LIVE</em>
           </div>
+          <nav>
+            {tabs.map((t, i) => {
+              const Icon = icons[i];
+              return (
+                <button
+                  key={t}
+                  aria-pressed={tab === t}
+                  onClick={() => {
+                    if (tab !== t) window.scrollTo(0, 0);
+                    setTab(t);
+                    setError("");
+                  }}
+                >
+                  <Icon />
+                  {t}
+                </button>
+              );
+            })}
+          </nav>
           <button
             className="login"
             onClick={() => {
@@ -415,7 +489,7 @@ function App() {
       </header>
       <main className="wrap">
         <div className="titlebar flex items-center justify-between">
-          <h1>Match centre</h1>
+          <h1>{titles[page]}</h1>
           <span
             role="status"
             className={"status " + (status === "Live" ? "on" : "")}
@@ -429,82 +503,68 @@ function App() {
         )}
         {b && s ? (
           <>
-            <article>
-              <div className="relative">
-                <div className="flex items-center justify-between">
-                  <small>T20 DEMO &nbsp; · &nbsp; INNINGS {b.innings}</small>
-                  {status === "Live" && <Countdown deadline={deadline} />}
+            <div className={page === 0 ? "feature" : "compact"}>
+              <article>
+                <div className="relative">
+                  <div className="flex items-center justify-between">
+                    <small>T20 DEMO &nbsp; / &nbsp; INNINGS {b.innings}</small>
+                    {status === "Live" && <Countdown deadline={deadline} />}
+                  </div>
+                  <h2>
+                    {s.team} <span>vs {teams[b.innings % 2]}</span>
+                  </h2>
+                  <div className="score">
+                    <strong
+                      key={b.seq}
+                      className={event === b.seq ? "scoreChange" : ""}
+                    >
+                      {s.runs}/{s.wickets}
+                    </strong>{" "}
+                    <span>{b.overs} ov</span>
+                    {event === b.seq && ["4", "6", "W"].includes(b.result) && (
+                      <em key={"hit" + b.seq} className={"hit r" + b.result}>
+                        {b.result === "W"
+                          ? "WICKET"
+                          : b.result === "6"
+                            ? "SIX"
+                            : "FOUR"}
+                      </em>
+                    )}
+                  </div>
+                  <div className="stats">
+                    <ChartNoAxesColumn />
+                    <span>
+                      CRR &nbsp;<b>{b.rate}</b>
+                    </span>
+                    <span>
+                      {s.ended
+                        ? "Innings complete"
+                        : s.bat[s.strike].name +
+                          " *  " +
+                          s.bat[s.strike].runs +
+                          " (" +
+                          s.bat[s.strike].balls +
+                          ")"}
+                    </span>
+                  </div>
                 </div>
-                <h2>
-                  {s.team} <span>vs {teams[b.innings % 2]}</span>
-                </h2>
-                <div className="score">
-                  <strong
-                    key={b.seq}
-                    className={event === b.seq ? "scoreChange" : ""}
-                  >
-                    {s.runs}/{s.wickets}
-                  </strong>{" "}
-                  <span>{b.overs} ov</span>
-                  {event === b.seq && ["4", "6", "W"].includes(b.result) && (
-                    <em key={"hit" + b.seq} className={"hit r" + b.result}>
-                      {b.result === "W"
-                        ? "WICKET"
-                        : b.result === "6"
-                          ? "SIX"
-                          : "FOUR"}
-                    </em>
-                  )}
+                <div className="strip">
+                  <small>OVER {b.over}</small>
+                  {balls
+                    .filter((x) => x.innings === b.innings && x.over === b.over)
+                    .map((x) => (
+                      <Badge key={x.seq} ball={x} />
+                    ))}
+                  <b className="ml-auto">
+                    {b.total} {b.total === 1 ? "run" : "runs"}
+                  </b>
                 </div>
-                <div className="stats">
-                  <ChartNoAxesColumn />
-                  <span>
-                    CRR &nbsp;<b>{b.rate}</b>
-                  </span>
-                  <span>
-                    {s.ended
-                      ? "Innings complete"
-                      : s.bat[s.strike].name +
-                        " *  " +
-                        s.bat[s.strike].runs +
-                        " (" +
-                        s.bat[s.strike].balls +
-                        ")"}
-                  </span>
-                </div>
-              </div>
-              <div className="strip">
-                <small>OVER {b.over}</small>
-                {balls
-                  .filter((x) => x.innings === b.innings && x.over === b.over)
-                  .map((x) => (
-                    <Badge key={x.seq} ball={x} />
-                  ))}
-                <b className="ml-auto">
-                  {b.total} {b.total === 1 ? "run" : "runs"}
-                </b>
-              </div>
-            </article>
-            <nav>
-              {tabs.map((t, i) => {
-                const Icon = icons[i];
-                return (
-                  <button
-                    key={t}
-                    aria-pressed={tab === t}
-                    onClick={() => {
-                      setTab(t);
-                      setError("");
-                    }}
-                  >
-                    <Icon />
-                    {t}
-                  </button>
-                );
-              })}
-            </nav>
+              </article>
+              {page === 0 && <Momentum balls={balls} />}
+            </div>
+
             {error && <p role="alert">{error}</p>}
-            <div className="grid gap-5 md:grid-cols-[1.8fr_1fr] items-start">
+            <div key={page} className="workspace">
               <div className="grid gap-4 min-w-0">
                 {tab === tabs[0] && <Commentary balls={balls} ai={ai} />}
                 {tab === "Scorecard" && (
@@ -521,7 +581,12 @@ function App() {
                       </thead>
                       <tbody>
                         {s.bat.map((p, i) => (
-                          <tr key={i}>
+                          <tr
+                            key={i}
+                            className={
+                              !s.ended && s.strike === i ? "striker" : ""
+                            }
+                          >
                             <td>
                               {p.name}
                               {p.out
@@ -575,10 +640,10 @@ function App() {
                   </>
                 )}
                 {tab === "Fan chat" && (
-                  <section>
+                  <section className="chatBox">
                     <h2>
                       <MessagesSquare />
-                      Fan chat
+                      Live conversation
                     </h2>
                     <div
                       ref={end}
@@ -588,7 +653,8 @@ function App() {
                       {!chat.length && <p>Start the conversation.</p>}
                       {chat.map((m) => (
                         <div key={m.id} className="py-2">
-                          <b>{m.name}</b> {m.text}
+                          <b>{m.name}</b>
+                          <span>{m.text}</span>
                         </div>
                       ))}
                     </div>
@@ -617,10 +683,10 @@ function App() {
                   </section>
                 )}
                 {tab === "Ask" && (
-                  <section>
+                  <section className="askBox">
                     <h2>
                       <Sparkles />
-                      Ask the match
+                      What would you like to know?
                     </h2>
                     <p>
                       Ask about the score, the last ball or the leading batter.
@@ -675,9 +741,11 @@ function App() {
                 )}
               </div>
               <aside className="grid gap-4">
-                {tab !== "Predict" && prediction}
-                {board}
-                <section>
+                {page === 0 && prediction}
+                {page === 2 && board}
+                {page !== 0 && <Momentum balls={balls} />}
+                {page === 0 && board}
+                <section className="alerts">
                   <h2>
                     <Bell />
                     Wicket alerts
@@ -780,7 +848,7 @@ function App() {
           {signup ? "Already registered? Sign in" : "Create a fan account"}
         </button>
       </dialog>
-    </>
+    </div>
   );
 }
 function Badge({ ball }: { ball: Ball }) {
