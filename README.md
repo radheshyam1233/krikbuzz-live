@@ -1,5 +1,7 @@
 # Krikbuzz Live
 
+**[Open Krikbuzz Live](https://krikbuzz-live-2hcu.onrender.com)**
+
 A mobile-first cricket centre for the simulated T20 match **demo**. Mumbai Waves and Delhi Falcons alternate independent innings. The simulator runs every 3 seconds, including when nobody is watching. This is synthetic cricket, with no external sports feed.
 
 ## Run locally
@@ -34,7 +36,7 @@ Anyone can read the feed and standings. Choose Sign in → Create a fan account.
 
 For a Docker host, run `docker compose up -d --build` from the project directory. The included Compose configuration starts the app, a private Redis broker and a relay. It binds the app and relay to loopback on ports 3000 and 3001 for a host HTTPS reverse proxy. Route HTTP to 3000 and balance WebSocket upgrades on /ws across both ports. The named volume keeps match data. Set the provider secrets in the host environment. The default five-call background limit is for testing. Confirm quota and cost before increasing it. Docker Compose has not been exercised locally.
 
-[Open Krikbuzz Live](https://krikbuzz-live-2hcu.onrender.com). Deploy the Dockerfile as one Render web service with health path /api/health. Set MONGODB_URI privately for an Atlas user with readWrite on krikbuzz. Allow the service outbound ranges in Atlas. Set GEMINI_API_KEY privately for AI and BACKGROUND_AI_LIMIT=5 to limit automated requests per process. Never commit credentials. The setup response means configuration is incomplete. Check for status ok and a changing score. Free hosting can sleep between visits, pausing simulation. Allow time for a cold start and check availability before the demo. Monitor provider quotas and database size. For local SQLite persistence without Atlas, mount /data and set DB_PATH=/data/match.sqlite.
+Deploy the Dockerfile as one Render web service with health path /api/health. Set MONGODB_URI privately for an Atlas user with readWrite on krikbuzz. Allow the service outbound ranges in Atlas. Set GEMINI_API_KEY privately for AI and BACKGROUND_AI_LIMIT=5 to limit automated requests per process. Never commit credentials. The setup response means configuration is incomplete. Check for status ok and a changing score. Free hosting can sleep between visits, pausing simulation. Allow time for a cold start and check availability before the demo. Monitor provider quotas and database size. For local SQLite persistence without Atlas, mount /data and set DB_PATH=/data/match.sqlite.
 
 ### AI usage log
 
