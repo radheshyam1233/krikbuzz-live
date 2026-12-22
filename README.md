@@ -10,7 +10,7 @@ Use Node 26 (tested with 26.13.1) and npm. From the repository run
     npm run build
     npm start
 
-Open http://127.0.0.1:3000. One process serves the built React client, API and WebSockets. Rebuild after client edits. Restart after server edits. On Windows use npm.cmd if PowerShell blocks npm.ps1. The local machine used for development had limited C drive space. The project directory on C links to D:\KrikbuzzLocal-01a29c30\krikbuzz-live. If npm needs scratch space, point TEMP, TMP and npm_config_cache at writable directories on D.
+Open http://127.0.0.1:3000. One process serves the built React client, API and WebSockets. Rebuild after client edits. Restart after server edits. On Windows use npm.cmd if PowerShell blocks npm.ps1.
 
 ### Test logins
 
@@ -20,7 +20,7 @@ Anyone can read the feed and standings. Choose Sign in → Create a fan account.
 
 - npm test launches an isolated in-memory server on port 43128 with temporary credentials and no external AI. It covers scoring, auth, role rejection, predictions, chat, Q&A, replay, highlights and 50 simultaneous sockets. The test uses the server event timestamp and client receipt time on the same computer.
 - With the app running, node browser.mjs uses installed Google Chrome through Playwright. It checks all tabs at 320, 390 and 1280 px and reads the scorecard after an offline reload.
-- Local verification on 22 Dec 2026 passed the TypeScript/Vite build and both Node test groups. In the second local run, 50 clients received two scheduled deliveries each with maximum delay 12 ms. A client resumed after sequence 3 through 13, matching HTTP replay. Chrome passed the checks above. Repeat these measurements on the eventual host. No public latency result is claimed.
+- Local verification on 22 Dec 2026 passed the TypeScript/Vite build and the Node test suite. In the second local run, 50 clients received two scheduled deliveries each with maximum delay 12 ms. A client resumed after sequence 3 through 13, matching HTTP replay. Chrome passed the checks above. Repeat these measurements on the eventual host. No public latency result is claimed.
 
 ### Feature status
 
@@ -32,7 +32,9 @@ Anyone can read the feed and standings. Choose Sign in → Create a fan account.
 
 ### Deployment checklist
 
-Use a single always-on Node process behind HTTPS with WebSocket upgrades on /ws. The Dockerfile is prepared but untested. Build with docker build -t krikbuzz . and run with docker run --rm -p 3000:3000 -v krikbuzz-data:/data krikbuzz. Supply secrets separately through host settings. Mount writable persistent storage at /data and use DB_PATH=/data/match.sqlite. Configure HOST=0.0.0.0 for non-container hosts, use the assigned PORT and check /api/health. Avoid sleep, ephemeral storage and multiple simulator replicas. Monitor disk growth, API quota, uptime and backups through 31 January. Check signup, AI, replay and installability in a clean browser on the final URL. No hosting or repository publication is included.
+For a Docker host, run `docker compose up -d --build` from the project directory. The included Compose configuration starts the app, a private Redis broker and a relay. It binds the app and relay to loopback on ports 3000 and 3001 for a host HTTPS reverse proxy. Route HTTP to 3000 and balance WebSocket upgrades on /ws across both ports. The named volume keeps match data. Set the provider secrets in the host environment. The default five-call background limit is for testing. Confirm quota and cost before increasing it. Docker Compose has not been exercised locally.
+
+Use a single always-on Node process behind HTTPS with WebSocket upgrades on /ws. The Dockerfile is prepared but untested. Build with docker build -t krikbuzz . and run with docker run --rm -p 3000:3000 -v krikbuzz-data:/data krikbuzz. Supply secrets separately through host settings. Mount writable persistent storage at /data and use DB_PATH=/data/match.sqlite. Configure HOST=0.0.0.0 for non-container hosts, use the assigned PORT and check /api/health. Avoid sleep, ephemeral storage and multiple simulator replicas. Monitor disk growth, API quota, uptime and backups through 31 January. Check signup, AI, replay and installability in a clean browser on the final URL. The public URL must point at the running service.
 
 ### AI usage log
 
@@ -62,4 +64,5 @@ The live match banner uses public/batter.png, created with the built-in OpenAI i
 Final banner prompt
 
 Original editorial sports illustration for a wide 2.3:1 cricket scoreboard banner. No text, no numbers, no logos. Flat bold screenprinted sports poster with crisp graphic cut shapes, kinetic diagonal ribbons, light halftone grain. Very dark ink midnight indigo background across the entire left half, empty negative space there for future text. On right half only, one athletic adult male cricket batsman, in a brilliant electric lime yellow uniform with purple accents, batting helmet with a face grille, padded gloves and leg guards. Powerful dynamic three-quarter waist-up follow-through with both hands holding one cricket bat high in the air, bat pointing toward upper right. Face in shadow, anonymous. Strong dramatic violet and lavender highlights. Bright saturated periwinkle purple arch behind the player, abstract dark indigo stadium silhouettes and sharp lavender speed lines bursting toward right. Small hot coral cricket ball trailing a thin white arc above him. Athlete's helmet centred at x=72% y=36%, keep bat tip and head in frame. Bottom edge fades to dark blue. Premium modern graphic novel athletic campaign. No signage or typography anywhere.
+
 

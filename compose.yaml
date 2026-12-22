@@ -1,0 +1,53 @@
+services:
+  match:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - match-data:/data
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3000
+      DB_PATH: /data/match.sqlite
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
+      BACKGROUND_AI_LIMIT: ${BACKGROUND_AI_LIMIT:-5}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      REDIS_URL: redis://broker:6379
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+    depends_on:
+      broker:
+        condition: service_healthy
+  broker:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+  relay:
+    build: .
+    command: ["node", "relay.ts"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3001"
+    environment:
+      HOST: 0.0.0.0
+      REDIS_URL: redis://broker:6379
+      ORIGIN_URL: http://match:3000
+      RELAY_PORT: 3001
+    depends_on:
+      match:
+        condition: service_healthy
+volumes:
+  match-data:
+
