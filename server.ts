@@ -59,11 +59,9 @@ app.post(["/api/auth/signup", "/api/auth/login"], async (req, res) => {
     p.length < 8 ||
     p.length > 256
   )
-    return res
-      .status(400)
-      .json({
-        error: "Enter a valid email and at least 8 password characters.",
-      });
+    return res.status(400).json({
+      error: "Enter a valid email and at least 8 password characters.",
+    });
   if (req.path.endsWith("signup")) {
     if (!name || name.length > 36)
       return res
@@ -128,10 +126,12 @@ async function summarize(final: Ball) {
     over,
     ball,
   }));
-  const chosen = await generate(
-    "Choose three highlights. Return just three distinct sequence ids separated by commas, prioritizing wickets and big hits.",
-    candidates,
-  );
+  const chosen = !takeBackgroundRequest()
+    ? ""
+    : await generate(
+        "Choose three highlights. Return just three distinct sequence ids separated by commas, prioritizing wickets and big hits.",
+        candidates,
+      );
   const ids = chosen.split(",").map(Number);
   const weight = (b: Ball) => (b.result === "W" ? 8 : b.runs);
   const ranked = [...all].sort((a, b) => weight(b) - weight(a));
@@ -176,6 +176,13 @@ async function summarize(final: Ball) {
   );
   broadcast(summary);
 }
+// Optional per-process cap for automatic requests during local development.
+let remaining = Number(process.env.BACKGROUND_AI_LIMIT ?? Infinity);
+function takeBackgroundRequest() {
+  if (!enabled || remaining <= 0 || Number.isNaN(remaining)) return false;
+  remaining--;
+  return true;
+}
 function tick() {
   const outcomes = [
     "0",
@@ -216,7 +223,7 @@ function tick() {
   broadcast(b);
   if (b.closed || b.score.ended)
     broadcast({ type: "leaderboard", rows: board() });
-  void comment(b);
+  if (takeBackgroundRequest()) void comment(b);
   if (b.score.ended) void summarize(b);
   return b;
 }
