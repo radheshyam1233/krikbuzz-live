@@ -36,3 +36,9 @@ Under /api/matches/demo the public reads are GET /balls?since=0 returning {balls
 The primary remains the only simulator, HTTP writer and notification sender. It publishes each event to krikbuzz:demo when Redis is ready. relay.ts subscribes before accepting sockets. It queues incoming events while fetching HTTP replay, skips duplicate ball sequences, then switches to live delivery. A sequence gap closes that socket so the client can reconnect. Pub/sub has no durable history. Publisher outages can stall relay clients until publishing resumes. The primary hub remains independent.
 
 After committing a wicket, the primary schedules push work outside the delivery path. push.ts limits supported service origins, requires authentication, stores up to five device endpoints per account and removes 404/410 subscriptions. Browser permission and registration happen only after the user presses the button. The service worker receives a short-lived encrypted message, shows the score, and focuses or opens the match when tapped. Large audiences would need a durable worker queue, retries and bounded concurrency.
+
+## Render and Atlas
+
+With MONGODB_URI, SQLite runs in memory for queries. Atlas stores a compressed, versioned snapshot of the application tables and recent deliveries. Older deliveries move into blocks of 128. Restart loads the stored rows before serving matches. A transaction protects updates and version checks detect conflicting writers. Run one simulator. Redis fan-out does not coordinate independent writers.
+
+Run node atlas-test.mjs after npm ci to test recovery using a temporary local MongoDB replica set. The first run downloads a MongoDB binary. This test does not use cloud credentials. The snapshot rewrites non-delivery tables on each save. Monitor transfer, storage and the 16 MiB BSON document limit. At larger scale, move those tables into separate collections with incremental writes.
