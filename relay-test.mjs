@@ -27,9 +27,10 @@ async function start(file) {
 try {
   await start("server.ts");
   await start("relay.ts");
-  for (const port of [43138, 43139]) {
+
+  async function join(port, since = 0) {
     const c = new WebSocket(
-      "ws://127.0.0.1:" + port + "/ws?matchId=demo&since=0",
+      "ws://127.0.0.1:" + port + "/ws?matchId=demo&since=" + since,
     );
     clients.push(c);
     c.seqs = [];
@@ -37,15 +38,32 @@ try {
       const m = JSON.parse(raw);
       if (m.type === "ball") c.seqs.push(m.seq);
     });
-    await once(c, "open");
+    await once(c, "open", { signal: AbortSignal.timeout(5000) });
+    return c;
   }
-  await new Promise((r) => setTimeout(r, 6500));
-  console.log(
-    "Origin and relay",
-    clients.map((c) => c.seqs),
+  await Promise.all(
+    Array.from({ length: 50 }, (_, i) => join(i % 2 ? 43139 : 43138)),
   );
-  assert.ok(clients[0].seqs.length >= 3);
-  assert.deepEqual(clients[0].seqs, clients[1].seqs);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await wait(6500);
+  const expected = clients[0].seqs.slice();
+  assert.ok(expected.length >= 3);
+  for (const c of clients) assert.deepEqual(c.seqs, expected);
+  console.log(
+    "25 origin + 25 relay sockets received identical sequences:",
+    expected,
+  );
+  const cursor = expected.at(-1);
+  clients[1].terminate();
+  await wait(3100);
+  const back = await join(43139, cursor);
+  await wait(3100);
+  assert.ok(back.seqs.length >= 2);
+  assert.deepEqual(
+    back.seqs,
+    clients[0].seqs.filter((n) => n > cursor),
+  );
+  console.log("Relay reconnect, replay and live:", back.seqs);
 } finally {
   clients.forEach((c) => c.terminate());
   children.forEach((p) => p.kill());
