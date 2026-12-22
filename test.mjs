@@ -31,6 +31,7 @@ test(
         HOST: "127.0.0.1",
         DB_PATH: ":memory:",
         PORT: "43128",
+        LOCAL_TIMING_TEST: "1",
         REDIS_URL: "",
         ADMIN_EMAIL: admin,
         ADMIN_PASSWORD: password,
@@ -86,7 +87,12 @@ test(
       c.frames = [];
       c.on("message", (raw) => {
         const m = JSON.parse(raw);
-        c.frames.push({ ...m, delay: Date.now() - m.at });
+        c.frames.push({
+          ...m,
+          delay: m.startedNs
+            ? Number(process.hrtime.bigint() - BigInt(m.startedNs)) / 1e6
+            : undefined,
+        });
       });
       await once(c, "open");
       return c;
@@ -106,7 +112,11 @@ test(
     await wait(50);
     for (const c of fans)
       assert.deepEqual(seqs(c.frames).slice(0, live.length), seqs(live));
-    const max = Math.max(...fans.flatMap((c) => c.frames.map((x) => x.delay)));
+    const times = fans.flatMap((c) =>
+      c.frames.filter((x) => x.type === "ball").map((x) => x.delay),
+    );
+    assert.ok(times.every((n) => Number.isFinite(n) && n >= 0));
+    const max = Math.max(...times);
     console.log(
       "50 clients x",
       live.length,

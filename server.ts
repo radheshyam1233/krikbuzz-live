@@ -208,6 +208,10 @@ function takeBackgroundRequest() {
 }
 let nextAt = Date.now() + DELIVERY_MS;
 function tick() {
+  const startedNs =
+    process.env.LOCAL_TIMING_TEST === "1"
+      ? process.hrtime.bigint().toString()
+      : undefined;
   const outcomes = [
     "0",
     "0",
@@ -244,7 +248,7 @@ function tick() {
     throw e;
   }
   last = b;
-  broadcast({ ...b, nextAt });
+  broadcast({ ...b, nextAt, startedNs });
   if (b.closed || b.score.ended)
     broadcast({ type: "leaderboard", rows: board() });
   if (b.result === "W") setImmediate(() => void notify(b));
@@ -417,19 +421,15 @@ app.post(
       clip,
     );
     if (!transcript)
-      return res
-        .status(503)
-        .json({
-          error:
-            "Gemini could not transcribe this clip. Try browser dictation or type your question.",
-        });
+      return res.status(503).json({
+        error:
+          "Gemini could not transcribe this clip. Try browser dictation or type your question.",
+      });
     if (transcript === "NO_SPEECH" || transcript.length > 240)
-      return res
-        .status(422)
-        .json({
-          error:
-            "No clear short question heard. Try again closer to the microphone.",
-        });
+      return res.status(422).json({
+        error:
+          "No clear short question heard. Try again closer to the microphone.",
+      });
     res.json({ transcript });
   },
 );

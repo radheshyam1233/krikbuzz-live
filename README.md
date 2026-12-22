@@ -18,9 +18,9 @@ Anyone can read the feed and standings. Choose Sign in → Create a fan account.
 
 ### Checks
 
-- npm test launches an isolated in-memory server on port 43128 with temporary credentials and no external AI. It covers scoring, auth, role rejection, predictions, chat, Q&A, replay, highlights and 50 simultaneous sockets. The test uses the server event timestamp and client receipt time on the same computer.
+- npm test launches an isolated in-memory server on port 43128 with temporary credentials and no external AI. It covers scoring, auth, role rejection, predictions, chat, Q&A, replay, highlights and 50 simultaneous sockets. The test compares monotonic timestamps from the start of each server tick to client receipt on the same computer.
 - With the app running, node browser.mjs uses installed Google Chrome through Playwright. It checks all tabs at 320, 390 and 1280 px and reads the scorecard after an offline reload.
-- Local verification on 22 Dec 2026 passed the TypeScript/Vite build and the Node test suite. In the second local run, 50 clients received two scheduled deliveries each with maximum delay 12 ms. A client resumed after sequence 3 through 13, matching HTTP replay. Chrome passed the checks above. Repeat these measurements on the eventual host. No public latency result is claimed.
+- Local verification on 22 Dec 2026 passed the TypeScript/Vite build and the Node test suite. In the clean local run, 50 clients received two scheduled deliveries each with maximum delay 7.21 ms (rounded up). A client resumed after sequence 3 through 14, matching HTTP replay. Chrome passed the checks above. Repeat these measurements on the eventual host. No public latency result is claimed.
 
 ### Feature status
 
@@ -64,5 +64,6 @@ The live match banner uses public/batter.png, created with the built-in OpenAI i
 Final banner prompt
 
 Original editorial sports illustration for a wide 2.3:1 cricket scoreboard banner. No text, no numbers, no logos. Flat bold screenprinted sports poster with crisp graphic cut shapes, kinetic diagonal ribbons, light halftone grain. Very dark ink midnight indigo background across the entire left half, empty negative space there for future text. On right half only, one athletic adult male cricket batsman, in a brilliant electric lime yellow uniform with purple accents, batting helmet with a face grille, padded gloves and leg guards. Powerful dynamic three-quarter waist-up follow-through with both hands holding one cricket bat high in the air, bat pointing toward upper right. Face in shadow, anonymous. Strong dramatic violet and lavender highlights. Bright saturated periwinkle purple arch behind the player, abstract dark indigo stadium silhouettes and sharp lavender speed lines bursting toward right. Small hot coral cricket ball trailing a thin white arc above him. Athlete's helmet centred at x=72% y=36%, keep bat tip and head in frame. Bottom edge fades to dark blue. Premium modern graphic novel athletic campaign. No signage or typography anywhere.
+
 
 
