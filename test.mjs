@@ -1,0 +1,154 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { WebSocket } from "ws";
+import { deliver, fresh, points, next } from "./game.ts";
+test("wide, strike rotation, over, wickets, innings rollover and points", () => {
+  let s = fresh();
+  for (const r of ["Wd", "1", "0", "0", "0", "0", "4"])
+    s = deliver(s, r, 1).score;
+  assert.deepEqual([s.runs, s.legal, s.strike, s.overRuns], [6, 6, 0, 0]);
+  for (let i = 0; i < 10; i++) s = deliver(s, "W", i).score;
+  assert.equal(s.ended, true);
+  assert.equal(deliver(s, "0", 100).innings, 2);
+  assert.deepEqual(
+    [points("0-5", 5), points("6-10", 11), points("11+", 5), points("11+", 11)],
+    [10, 3, 0, 10],
+  );
+});
+test(
+  "demo contract, live fan-out and ordered catch-up",
+  { timeout: 30000 },
+  async (t) => {
+    const password = randomUUID(),
+      email = "fan@example.test",
+      admin = "admin@example.test";
+    const proc = spawn(process.execPath, ["server.ts"], {
+      env: {
+        ...process.env,
+        HOST: "127.0.0.1",
+        DB_PATH: ":memory:",
+        PORT: "43128",
+        ADMIN_EMAIL: admin,
+        ADMIN_PASSWORD: password,
+        GEMINI_API_KEY: "",
+      },
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    const clients = [];
+    t.after(() => {
+      clients.forEach((c) => c.terminate());
+      proc.kill();
+    });
+    await once(proc.stdout, "data");
+    async function call(path, data, token, status = 200) {
+      const r = await fetch(
+        "http://127.0.0.1:43128/api/" +
+          (path.startsWith("/") ? "matches/demo" + path : path),
+        {
+          method: data ? "POST" : "GET",
+          body: JSON.stringify(data),
+          headers: {
+            "content-type": "application/json",
+            authorization: "Bearer " + token,
+          },
+        },
+      );
+      assert.equal(r.status, status, path);
+      return r.json();
+    }
+    assert.deepEqual(await call("health"), { status: "ok" });
+    const fan = await call("auth/signup", {
+      name: "Fan",
+      email,
+      password,
+      role: "admin",
+    });
+    assert.equal(fan.user.role, "fan");
+    const { token } = await call("auth/login", { email, password });
+    const official = (await call("auth/login", { email: admin, password }))
+      .token;
+    await call("/simulate", {}, token, 403);
+    await call("/simulate", {}, undefined, 401);
+    const b = (await call("matches"))[0].latest;
+    const pick = { ...next(b.score), bucket: "6-10" };
+    await call("/predictions", pick, token);
+    await call("/predictions", pick, token, 409);
+    await call("/predictions", { ...pick, over: 1 }, token, 409);
+    const connect = async (since) => {
+      const c = new WebSocket(
+        "ws://127.0.0.1:43128/ws?matchId=demo&since=" + since,
+      );
+      clients.push(c);
+      c.frames = [];
+      c.on("message", (raw) => {
+        const m = JSON.parse(raw);
+        c.frames.push({ ...m, delay: Date.now() - m.at });
+      });
+      await once(c, "open");
+      return c;
+    };
+    const fans = await Promise.all(
+      Array.from({ length: 50 }, () => connect(b.seq)),
+    );
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    await wait(5200);
+    const live = (await call("/balls?since=" + b.seq)).balls;
+    assert.ok(live.length >= 2);
+    const seqs = (arr) =>
+      arr.filter((x) => x.type === "ball").map((x) => x.seq);
+    await wait(50);
+    for (const c of fans)
+      assert.deepEqual(seqs(c.frames).slice(0, live.length), seqs(live));
+    const max = Math.max(...fans.flatMap((c) => c.frames.map((x) => x.delay)));
+    console.log(
+      "50 clients x",
+      live.length,
+      "scheduled balls, maximum ms:",
+      max,
+    );
+    assert.ok(max < 1000);
+    fans[0].terminate();
+    const cursor = live.at(-1).seq;
+    const simulate = () => call("/simulate", {}, official);
+    let ball = await simulate();
+    while (ball.over < 2 || !ball.closed) ball = await simulate();
+    await call("/predictions", pick, token, 409);
+    assert.equal(
+      (await call("/leaderboard"))[0].points,
+      points(pick.bucket, ball.total),
+    );
+    const back = await connect(cursor);
+    const final = await simulate();
+    await wait(100);
+    assert.deepEqual(
+      seqs(back.frames),
+      Array.from({ length: final.seq - cursor }, (_, i) => cursor + i + 1),
+    );
+    assert.deepEqual(
+      seqs(back.frames),
+      seqs((await call("/balls?since=" + cursor)).balls),
+    );
+    console.log("Replayed through live sequence", final.seq, "from", cursor);
+    assert.match(
+      (await call("/ask", { question: "Who is the top scorer?" }, token))
+        .answer,
+      /leads/,
+    );
+    assert.match(
+      (await call("/ask", { question: "Tomorrow weather?" }, token)).answer,
+      /only report/,
+    );
+    await call("/chat", { text: "you idiot" }, token, 422);
+    for (let i = 0; i < 4; i++)
+      await call("/chat", { text: "Great game" }, token);
+    await call("/chat", { text: "More" }, token, 429);
+    await wait(100);
+    assert.equal(back.frames.filter((m) => m.type === "chat").length, 4);
+    assert.equal((await call("/chat")).length, 4);
+    while (!(await call("/summary"))) await simulate();
+    assert.equal((await call("/summary")).highlights.length, 3);
+  },
+);

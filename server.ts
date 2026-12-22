@@ -1,0 +1,365 @@
+import "dotenv/config";
+import express from "express";
+import { DatabaseSync } from "node:sqlite";
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import { createServer } from "node:http";
+import { WebSocketServer, WebSocket } from "ws";
+import { deliver, fresh, next, buckets, points, type Ball } from "./game.ts";
+import { answer, generate, enabled } from "./ai.ts";
+const db = new DatabaseSync(process.env.DB_PATH || "match.sqlite");
+db.exec(`pragma journal_mode=WAL;
+create table if not exists users(id integer primary key,email text unique,name text,hash text,role text);
+create table if not exists sessions(token text primary key,uid integer,expires integer);
+create table if not exists summaries(innings integer primary key,data text);
+create table if not exists balls(seq integer primary key,data text);
+create table if not exists picks(uid integer,innings integer,over integer,bucket text,points integer,primary key(uid,innings,over));
+create table if not exists chat(id integer primary key,uid integer,text text,at integer);`);
+const sql = (q: string) => db.prepare(q);
+const digest = (t: string) => createHash("sha256").update(t).digest("hex");
+const derive = async (p: string, s: string) =>
+  (await promisify(scrypt)(p, s, 64)) as Buffer;
+async function register(
+  email: string,
+  password: string,
+  name: string,
+  role = "fan",
+) {
+  const salt = randomBytes(16).toString("hex");
+  const hash = salt + ":" + (await derive(password, salt)).toString("hex");
+  return sql(
+    "insert or ignore into users(email,name,hash,role) values(?,?,?,?)",
+  ).run(email, name, hash, role).changes;
+}
+if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
+  if (process.env.ADMIN_PASSWORD.length < 12)
+    throw Error("Use a longer admin password");
+  await register(
+    process.env.ADMIN_EMAIL.toLowerCase(),
+    process.env.ADMIN_PASSWORD,
+    "Match official",
+    "admin",
+  );
+}
+const app = express(),
+  server = createServer(app),
+  hub = new WebSocketServer({ server, path: "/ws", maxPayload: 1024 });
+app.use(express.json({ limit: "8kb" }));
+const root = "/api/matches/demo";
+const field = (x: unknown) => (typeof x === "string" ? x.trim() : "");
+app.get("/api/health", (_, r) => r.json({ status: "ok" }));
+app.post(["/api/auth/signup", "/api/auth/login"], async (req, res) => {
+  const email = field(req.body?.email).toLowerCase(),
+    name = field(req.body?.name),
+    p = req.body?.password;
+  if (
+    !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ||
+    email.length > 254 ||
+    typeof p !== "string" ||
+    p.length < 8 ||
+    p.length > 256
+  )
+    return res
+      .status(400)
+      .json({
+        error: "Enter a valid email and at least 8 password characters.",
+      });
+  if (req.path.endsWith("signup")) {
+    if (!name || name.length > 36)
+      return res
+        .status(400)
+        .json({ error: "Name required (36 characters max)." });
+    if (!(await register(email, p, name)))
+      return res.status(409).json({ error: "Email already registered." });
+  }
+  const row = sql("select * from users where email=?").get(email);
+  const [salt, hash] = String(row?.hash || "invalid:").split(":");
+  const candidate = await derive(p, salt);
+  if (!row || !timingSafeEqual(candidate, Buffer.from(hash, "hex")))
+    return res.status(401).json({ error: "Incorrect email or password." });
+  const token = randomBytes(32).toString("hex");
+  sql("insert into sessions values(?,?,?)").run(
+    digest(token),
+    row.id,
+    Date.now() + 7 * 86400000,
+  );
+  res.json({
+    token,
+    user: { id: row.id, name: row.name, email, role: row.role },
+  });
+});
+function broadcast(data: unknown) {
+  const msg = JSON.stringify(data);
+  for (const c of hub.clients)
+    if (c.readyState === WebSocket.OPEN) {
+      if (c.bufferedAmount > 8e6) c.terminate();
+      else c.send(msg);
+    }
+}
+const board = () =>
+  sql(
+    "select users.id,name,sum(points) points from picks join users on uid=users.id where points is not null group by uid order by points desc,uid limit 100",
+  ).all();
+const parse = (row: any): Ball => JSON.parse(row.data);
+const after = (seq: number) =>
+  sql("select data from balls where seq>? order by seq").all(seq).map(parse);
+const row = sql("select data from balls order by seq desc limit 1").get();
+let last: Ball | undefined = row ? parse(row) : undefined;
+async function comment(b: Ball) {
+  const { seq, batter, result, runs, legal } = b;
+  const line = await generate(
+    "Write one lively cricket commentary sentence under 110 characters, only the supplied facts. W means out, Wd wide. No invented shot, field or context.",
+    { batter, result, runs, legal },
+  );
+  if (!line || line.length > 160) return;
+  b.commentary = line.replace(/\s+/g, " ");
+  sql("update balls set data=? where seq=?").run(JSON.stringify(b), seq);
+  broadcast({ type: "commentary", seq, commentary: b.commentary });
+}
+
+async function summarize(final: Ball) {
+  const all = after(Math.max(0, final.seq - 200)).filter(
+    (b) => b.innings === final.innings,
+  );
+  const candidates = all.map(({ seq, batter, result, over, ball }) => ({
+    seq,
+    batter,
+    result,
+    over,
+    ball,
+  }));
+  const chosen = await generate(
+    "Choose three highlights. Return just three distinct sequence ids separated by commas, prioritizing wickets and big hits.",
+    candidates,
+  );
+  const ids = chosen.split(",").map(Number);
+  const weight = (b: Ball) => (b.result === "W" ? 8 : b.runs);
+  const ranked = [...all].sort((a, b) => weight(b) - weight(a));
+  const selected = all.filter((b) => ids.includes(b.seq));
+  const ai = ids.length === 3 && selected.length === 3;
+  const highlights = (ai ? selected : ranked.slice(0, 3))
+    .sort((a, b) => a.seq - b.seq)
+    .map((b) => ({
+      seq: b.seq,
+      line:
+        b.over -
+        1 +
+        "." +
+        b.ball +
+        " · " +
+        b.batter +
+        " · " +
+        (b.result === "W"
+          ? "Wicket"
+          : b.result === "Wd"
+            ? "Wide"
+            : b.runs + " runs"),
+    }));
+  const summary = {
+    type: "summary",
+    innings: final.innings,
+    title:
+      final.score.team +
+      " · " +
+      final.score.runs +
+      "/" +
+      final.score.wickets +
+      " (" +
+      final.overs +
+      ")",
+    highlights,
+    ai,
+  };
+  sql("insert or replace into summaries values(?,?)").run(
+    final.innings,
+    JSON.stringify(summary),
+  );
+  broadcast(summary);
+}
+function tick() {
+  const outcomes = [
+    "0",
+    "0",
+    "0",
+    "1",
+    "1",
+    "1",
+    "1",
+    "2",
+    "2",
+    "3",
+    "4",
+    "4",
+    "6",
+    "Wd",
+    "W",
+  ];
+  const b = deliver(
+    last?.score || fresh(),
+    outcomes[Math.floor(Math.random() * outcomes.length)],
+    (last?.seq || 0) + 1,
+  );
+  db.exec("begin immediate");
+  try {
+    sql("insert into balls values(?,?)").run(b.seq, JSON.stringify(b));
+    if (b.closed || b.score.ended)
+      for (const pick of buckets)
+        sql(
+          "update picks set points=? where innings=? and over=? and bucket=?",
+        ).run(points(pick, b.total), b.innings, b.over, pick);
+    db.exec("commit");
+  } catch (e) {
+    db.exec("rollback");
+    throw e;
+  }
+  last = b;
+  broadcast(b);
+  if (b.closed || b.score.ended)
+    broadcast({ type: "leaderboard", rows: board() });
+  void comment(b);
+  if (b.score.ended) void summarize(b);
+  return b;
+}
+if (!last) tick();
+const cursor = (s: unknown) =>
+  s === undefined || s === null
+    ? 0
+    : typeof s === "string" && /^\d+$/.test(s) && Number.isSafeInteger(+s)
+      ? +s
+      : -1;
+hub.on("connection", (c, req) => {
+  const params = new URL(req.url!, "http://localhost").searchParams,
+    since = cursor(params.get("since"));
+  if (params.get("matchId") !== "demo" || since < 0 || since > last!.seq)
+    return c.close(1008, "Invalid match or sequence");
+  for (const b of after(since)) c.send(JSON.stringify(b));
+});
+app.get("/api/matches", (_, r) =>
+  r.json([
+    {
+      id: "demo",
+      name: "Mumbai Waves vs Delhi Falcons",
+      status: "live",
+      latest: last,
+      ai: enabled,
+    },
+  ]),
+);
+app.get(root + "/balls", (req, res) => {
+  const n = cursor(req.query.since);
+  if (n < 0) return res.status(400).json({ error: "Invalid sequence" });
+  res.json({ balls: after(n) });
+});
+app.get(root + "/summary", (_, r) =>
+  r.json(
+    JSON.parse(
+      String(
+        sql("select data from summaries order by innings desc limit 1").get()
+          ?.data || "null",
+      ),
+    ),
+  ),
+);
+app.get(root + "/leaderboard", (_, r) => r.json(board()));
+app.get(root + "/chat", (_, r) =>
+  r.json(
+    sql(
+      "select chat.id,name,text,at from chat join users on uid=users.id order by chat.id desc limit 60",
+    )
+      .all()
+      .reverse(),
+  ),
+);
+app.use(root, (req, res, go) => {
+  const token = req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
+  const u =
+    token &&
+    sql(
+      "select users.id,name,role from sessions join users on uid=users.id where token=? and expires>?",
+    ).get(digest(token), Date.now());
+  if (!u) return res.status(401).json({ error: "Sign in to participate." });
+  res.locals.u = u;
+  go();
+});
+app.post(root + "/simulate", (_, res) =>
+  res.locals.u.role === "admin"
+    ? res.json(tick())
+    : res.status(403).json({ error: "Admin only" }),
+);
+app.get(root + "/predictions", (_, res) =>
+  res.json(
+    sql(
+      "select * from picks where uid=? order by innings desc,over desc limit 10",
+    ).all(res.locals.u.id),
+  ),
+);
+app.post(root + "/predictions", (req, res) => {
+  const { innings, over, bucket } = req.body || {},
+    target = next(last!.score);
+  if (!buckets.includes(bucket))
+    return res.status(400).json({ error: "Invalid bucket" });
+  if (innings !== target.innings || over !== target.over)
+    return res.status(409).json({ error: "Prediction window closed." });
+  const saved = sql("insert or ignore into picks values(?,?,?,?,null)").run(
+    res.locals.u.id,
+    innings,
+    over,
+    bucket,
+  );
+  if (!saved.changes)
+    return res.status(409).json({ error: "Already predicted." });
+  res.json({ innings, over, bucket });
+});
+const limits = new Map<number, number[]>();
+app.post(root + "/chat", async (req, res) => {
+  const text = field(req.body?.text),
+    { id, name } = res.locals.u,
+    at = Date.now();
+  if (!text || text.length > 280)
+    return res.status(400).json({ error: "Use 1–280 characters." });
+  const recent = (limits.get(id) || []).filter((t) => at - t < 10000);
+  if (recent.length >= 5)
+    return res
+      .status(429)
+      .json({ error: "Five messages per ten seconds. Try again shortly." });
+  limits.set(id, [...recent, at]);
+  const verdict = await generate(
+    "Moderate fan chat in any language. Abuse, insults, threats and hate return BLOCK. Otherwise return SAFE.",
+    text,
+  );
+  if (
+    /\b(fuck\w*|shit|idiots?|morons?|asshole\w*|bitch\w*|stupid|loser|chutiya|madarchod|kill yourself|kill you|dumbass|bastard)\b/i.test(
+      text,
+    ) ||
+    (verdict && verdict !== "SAFE")
+  )
+    return res.status(422).json({ error: "Keep the conversation respectful." });
+  if (enabled && !verdict)
+    return res
+      .status(503)
+      .json({ error: "Moderation unavailable. Try again." });
+  const msg = {
+    type: "chat",
+    id: sql("insert into chat(uid,text,at) values(?,?,?)").run(id, text, at)
+      .lastInsertRowid,
+    name,
+    text,
+    at,
+  };
+  broadcast(msg);
+  res.json(msg);
+});
+app.post(root + "/ask", async (req, res) => {
+  const q = field(req.body?.question);
+  if (!q || q.length > 240)
+    return res.status(400).json({ error: "Ask a short question." });
+  const b = last!;
+  res.json({ answer: await answer(b, q), seq: b.seq });
+});
+app.use(express.static("dist"));
+setInterval(tick, 2500);
+server.listen(
+  Number(process.env.PORT || 3000),
+  process.env.HOST || "127.0.0.1",
+  () => console.log("Match ready"),
+);

@@ -1,0 +1,321 @@
+@import "tailwindcss";
+body {
+  background: #f3f6f4;
+  color: #132d29;
+  font:
+    15px/1.5 "Segoe UI",
+    sans-serif;
+  padding-bottom: 60px;
+}
+.wrap {
+  width: min(1040px, 93%);
+  margin: auto;
+}
+header {
+  background: white;
+  border-bottom: 1px solid #dde6df;
+  padding: 15px 0;
+}
+.brand {
+  font: bold italic 26px Arial;
+  letter-spacing: -1.6px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.brand i {
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  background: linear-gradient(
+    120deg,
+    #00936d 40%,
+    white 41% 45%,
+    #00936d 46% 54%,
+    white 55% 59%,
+    #00936d 60%
+  );
+}
+em,
+small,
+.status {
+  font: 700 11px Arial;
+  letter-spacing: 1px;
+}
+em {
+  background: #cbff73;
+  padding: 4px;
+  border-radius: 4px;
+}
+button {
+  cursor: pointer;
+  font-weight: 600;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid #298aff;
+}
+.login,
+form button {
+  background: #103f34;
+  color: white;
+  border-radius: 9px;
+  padding: 10px 19px;
+}
+h1,
+h2 {
+  font-weight: 700;
+  letter-spacing: -0.6px;
+  font-size: 21px;
+}
+h1 {
+  font-size: 26px;
+}
+.status {
+  border-radius: 30px;
+  padding: 8px 13px;
+  background: #ffe2cd;
+  text-transform: uppercase;
+}
+.on {
+  color: #096746;
+  background: #daf4e5;
+}
+article {
+  background: linear-gradient(105deg, #0a2926, #125140);
+  border-radius: 20px;
+  color: white;
+  overflow: hidden;
+  position: relative;
+  padding: 26px 32px 0;
+}
+.stadium {
+  position: absolute;
+  right: 0;
+  bottom: 58px;
+  width: 52%;
+  mask-image: linear-gradient(to right, transparent, black 25%);
+  height: auto;
+}
+article small {
+  color: #cefa83;
+}
+article h2 {
+  margin-top: 10px;
+  font-size: 24px;
+}
+article h2 span,
+.score span {
+  font-size: 16px;
+  color: #c6ded4;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.score {
+  font-weight: 750;
+  font-size: 64px;
+  letter-spacing: -3px;
+  line-height: 1.2;
+  margin-bottom: 6px;
+}
+.strip {
+  position: relative;
+  background: #09221fee;
+  margin: 24px -32px 0;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 14px 32px;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.badge {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #eef2f1;
+  font: bold 13px Arial;
+  color: #284037;
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+.r4 {
+  background: #bdf678;
+}
+.r6 {
+  background: #aeccff;
+}
+.rW {
+  background: #ffb9b3;
+  color: #8d1515;
+}
+.rWd {
+  background: #ffe6a4;
+}
+nav {
+  display: flex;
+  gap: 30px;
+  border-bottom: 1px solid #cedbd6;
+  margin: 8px 0 20px;
+}
+nav button {
+  padding: 15px 0;
+  color: #526761;
+  border-bottom: 3px solid transparent;
+}
+nav [aria-pressed="true"] {
+  color: #007550;
+  border-color: #00845d;
+}
+section,
+dialog {
+  background: white;
+  border: 1px solid #dfe7e2;
+  border-radius: 16px;
+  padding: 23px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+dialog {
+  margin: auto;
+  width: min(390px, 95%);
+}
+dialog::backdrop {
+  background: #071c19aa;
+}
+p {
+  color: #546b65;
+  font-size: 14px;
+  margin: 5px 0;
+}
+[role="alert"] {
+  color: #a42e1c;
+}
+.line {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  border-top: 1px solid #edf1ef;
+  padding: 16px 0;
+  font-size: 14px;
+}
+.line:first-of-type {
+  margin-top: 14px;
+}
+.line small {
+  color: #59726b;
+  width: 35px;
+  flex: none;
+}
+.line b {
+  white-space: nowrap;
+}
+.pick,
+.chip {
+  background: #f2faf5;
+  color: #076044;
+  border: 1px solid #c4e2d3;
+  padding: 11px 7px;
+  border-radius: 10px;
+}
+.pick {
+  flex: 1;
+}
+.chosen,
+.pick:hover:not(:disabled),
+.chip:hover {
+  background: #cbff73;
+  color: #142f23;
+}
+.chip {
+  margin: 9px 6px 0 0;
+  font-size: 13px;
+  padding: 7px 12px;
+}
+table {
+  width: 100%;
+  margin: 15px 0;
+}
+td,
+th {
+  text-align: right;
+  border-bottom: 1px solid #eef2ef;
+  padding: 9px 0;
+}
+td:first-child,
+th:first-child {
+  text-align: left;
+}
+form {
+  display: flex;
+  gap: 8px;
+  margin: 18px 0;
+}
+input {
+  min-width: 0;
+  flex: 1;
+  border: 1px solid #cddbd4;
+  border-radius: 9px;
+  padding: 12px;
+}
+@media (max-width: 700px) {
+  article {
+    padding: 18px 16px 0;
+  }
+  .strip {
+    margin: 18px -16px 0;
+    padding: 12px 14px;
+    gap: 5px;
+  }
+  .strip .badge {
+    width: 24px;
+    height: 24px;
+    font-size: 11px;
+  }
+  .stadium {
+    width: 55%;
+    bottom: 48px;
+    opacity: 0.65;
+  }
+  article h2 {
+    font-size: 18px;
+  }
+  article h2 span {
+    font-size: 13px;
+  }
+  .score {
+    font-size: 49px;
+  }
+  nav {
+    justify-content: space-between;
+    gap: 0;
+    font-size: 13px;
+  }
+  section {
+    padding: 16px;
+  }
+  .line {
+    gap: 8px;
+    font-size: 13px;
+  }
+  .line small {
+    width: 29px;
+  }
+  h1 {
+    font-size: 22px;
+  }
+  .brand {
+    font-size: 23px;
+  }
+  h2 {
+    font-size: 19px;
+  }
+  .strip small {
+    font-size: 9px;
+  }
+}

@@ -1,0 +1,39 @@
+# Krikbuzz Live
+
+A mobile-first cricket centre for the simulated T20 match **demo**. Mumbai Waves and Delhi Falcons alternate independent innings. The simulator runs every 2.5 seconds, including when nobody is watching. This is synthetic cricket, with no external sports feed.
+
+## Run locally
+
+Use Node 26 (tested with 26.13.1) and npm. From the repository run
+
+    npm ci
+    npm run build
+    npm start
+
+Open http://127.0.0.1:3000. One process serves the built React client, API and WebSockets. Rebuild after client edits. Restart after server edits. On Windows use npm.cmd if PowerShell blocks npm.ps1. The local machine used for development had limited C drive space. The project directory on C links to D:\KrikbuzzLocal-01a29c30\krikbuzz-live. If npm needs scratch space, point TEMP, TMP and npm_config_cache at writable directories on D.
+
+### Test logins
+
+Anyone can read the feed and standings. Choose Sign in → Create a fan account. Use an address such as fan@example.test and a new password of at least eight characters. There is no shared password. To exercise admin access, copy .env.example to .env, set ADMIN_EMAIL to a fresh address and ADMIN_PASSWORD to a unique value of 12+ characters before starting. Log in with those values. The seed only inserts a new account and never promotes an existing fan or rotates its password. Do not publish .env or the SQLite database.
+
+### Checks
+
+- npm test launches an isolated in-memory server on port 43128 with temporary credentials and no external AI. It covers scoring, auth, role rejection, predictions, chat, Q&A, replay, highlights and 50 simultaneous sockets. The test uses the server event timestamp and client receipt time on the same computer.
+- With the app running, node browser.mjs uses installed Google Chrome through Playwright. It checks all tabs at 320, 390 and 1280 px and reads the scorecard after an offline reload.
+- Local verification on 22 Dec 2026 passed the TypeScript/Vite build and both Node test groups. In the second local run, 50 clients received two scheduled deliveries each with maximum delay 12 ms. A client resumed after sequence 3 through 13, matching HTTP replay. Chrome passed the checks above. Repeat these measurements on the eventual host. No public latency result is claimed.
+
+### Feature status
+
+- Persistent users, sessions, balls, predictions, leaderboard and chat use SQLite WAL. Every ball has a unique integer sequence. Wides add one extra without consuming a legal ball. The simplified simulator omits no-balls, byes, targets and bowling figures.
+- Predictions use one-based innings and over numbers. Pick the next over during the current one. During over 20 pick over 1 of the next innings. The first ever over has no pre-match window. Picks for an over skipped by an early all-out remain unscored. Leaderboard points accumulate across innings.
+- Chat allows five attempts per rolling ten seconds per account. Rejected messages consume slots. With no key, a limited English/Hinglish blocklist handles abuse and templates supply commentary. Question matching covers a small set of supported phrasings.
+- For Gemini set GEMINI_API_KEY and optionally GEMINI_MODEL in .env and restart. The server sends ball facts, user questions, chat text or highlight candidates to Google. Never put the key in the client. Test with a suitable model and quota before submission. At 2.5 seconds per ball, commentary alone can trigger 34,560 requests/day. No provider call was verified locally. When enabled, unavailable moderation returns 503. Commentary keeps its instant line and Q&A falls back to local matching on provider failure.
+- PWA offline scorecard after an initial online visit. Voice input appears when the browser exposes speech recognition and requires permission. Voice recognition was not tested. Three highlights per completed innings use local ranking or Gemini selection. No push notifications or Redis scaling.
+
+### Deployment checklist
+
+Use a single always-on Node process behind HTTPS with WebSocket upgrades on /ws. The Dockerfile is prepared but untested. Build with docker build -t krikbuzz . and run with docker run --rm -p 3000:3000 -v krikbuzz-data:/data krikbuzz. Supply secrets separately through host settings. Mount writable persistent storage at /data and use DB_PATH=/data/match.sqlite. Configure HOST=0.0.0.0 for non-container hosts, use the assigned PORT and check /api/health. Avoid sleep, ephemeral storage and multiple replicas. Monitor disk growth, API quota, uptime and backups through 31 January. Check signup, AI, replay and installability in a clean browser on the final URL. No hosting or repository publication is included.
+
+### AI usage log
+
+OpenAI Codex generated the implementation, tests, styling and documentation from the supplied contest brief, ran local checks and revised the code. Runtime Gemini is optional and separate. Review the code, run the tests and make your own changes before attesting to authorship or understanding. Keep genuine dated commits. See ARCHITECTURE.md for a guided review.
