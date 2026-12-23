@@ -6,13 +6,15 @@ A mobile-first cricket centre for the simulated T20 match **demo**. Mumbai Waves
 
 ## Run locally
 
-Use Node 26 (tested with 26.13.1) and npm. From the repository run
+To view the deployed match without installing anything, [Open Krikbuzz Live](https://krikbuzz-live-2hcu.onrender.com).
+
+To run a separate copy on your computer, use Node 26 (tested with 26.13.1) and npm. From the repository run
 
     npm ci
     npm run build
     npm start
 
-Open http://127.0.0.1:3000. One process serves the built React client, API and WebSockets. Rebuild after client edits. Restart after server edits. On Windows use npm.cmd if PowerShell blocks npm.ps1.
+Once the local server starts, open `http://127.0.0.1:3000` on this computer. Keep the terminal running. Local scores and accounts are separate from the deployed match. One process serves the built React client, API and WebSockets. Rebuild after client edits. Restart after server edits. On Windows use npm.cmd if PowerShell blocks npm.ps1.
 
 ### Test logins
 
